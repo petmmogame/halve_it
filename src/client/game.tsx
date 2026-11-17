@@ -14,9 +14,12 @@ import {
 import { type Cut, leftShare } from '../shared/geometry';
 import { SHAPES_PER_DAY, shapesForDate } from '../shared/shapes';
 import { Board } from './components/Board';
+import { Logo } from './components/Logo';
+import { Mini } from './components/Mini';
 import { Results } from './components/Results';
 import { getJson } from './lib/api';
 import { journey } from './lib/journey';
+import { applyPalette } from './lib/theme';
 
 const VERDICT: Record<Grade, string> = {
   great: 'Dead centre',
@@ -46,15 +49,16 @@ const Split = ({ share, last, onNext }: { share: number; last: boolean; onNext: 
   const settled = Math.abs(shown - share) < 0.05;
   return (
     <div className="panel">
-      <p className="split" aria-live="polite">
+      <p className={`split${settled ? ' landed' : ''}`} aria-live="polite">
         <span className="chip chip-a">{formatPct(shown)}</span>
         <span className="chip chip-b">{formatPct(100 - shown)}</span>
       </p>
       <p className={`verdict grade-${grade}${settled ? ' in' : ''}`}>
-        {error === 0 ? 'Perfect halves' : `${VERDICT[grade]} · off by ${formatPct(error)}`}
+        {error === 0 ? 'Perfect halves!' : VERDICT[grade]}
+        <span className="verdict-off">{error === 0 ? '0.0 off' : `${formatPct(error)} off`}</span>
       </p>
-      <button className="primary" onClick={onNext}>
-        {last ? 'See how everyone cut' : 'Next shape'}
+      <button className="cta" onClick={onNext}>
+        {last ? 'See my results' : 'Next shape'}
       </button>
     </div>
   );
@@ -79,6 +83,7 @@ const Game = () => {
     const load = async () => {
       try {
         const data = await getJson<InitResponse>('/api/init');
+        applyPalette(data.date);
         setInit(data);
         if (data.result) {
           setResults(await getJson<ResultsResponse>('/api/results'));
@@ -122,7 +127,7 @@ const Game = () => {
     return (
       <main className="screen centered">
         <p className="caption">{phase.name === 'failed' ? phase.message : 'Something went wrong'}</p>
-        <button className="primary" onClick={() => location.reload()}>
+        <button className="cta" onClick={() => location.reload()}>
           Try again
         </button>
       </main>
@@ -135,7 +140,7 @@ const Game = () => {
       <main className="screen centered">
         <p className="caption">{submitError ?? 'Comparing your cuts…'}</p>
         {submitError && (
-          <button className="primary" onClick={() => void submit(cuts)}>
+          <button className="cta" onClick={() => void submit(cuts)}>
             Try again
           </button>
         )}
@@ -174,15 +179,27 @@ const Game = () => {
   return (
     <main className="screen play">
       <header className="bar">
-        <span className="wordmark">Halve It</span>
-        <ol className="pips" aria-label={`Shape ${index + 1} of ${SHAPES_PER_DAY}`}>
-          {Array.from({ length: SHAPES_PER_DAY }, (_, i) => {
+        <Logo size="small" />
+        <ol className="steps" aria-label={`Shape ${index + 1} of ${SHAPES_PER_DAY}`}>
+          {shapes.map((each, i) => {
             const s = shares[i];
-            const state = s === undefined ? (i === index ? 'now' : 'todo') : `grade-${gradeOf(errorOf(s))}`;
-            return <li key={i} className={`pip ${state}`} />;
+            const state = s === undefined ? (i === index ? 'now' : 'todo') : `done grade-${gradeOf(errorOf(s))}`;
+            return (
+              <li key={i} className={`step ${state}`}>
+                <Mini shape={each} />
+              </li>
+            );
           })}
         </ol>
-        <span className="running">{cuts.length > 0 ? `off by ${formatPct(running)}` : `#${init.number}`}</span>
+        <span className="running">
+          {cuts.length > 0 ? (
+            <>
+              <strong>{formatPct(running)}</strong> off
+            </>
+          ) : (
+            `#${init.number}`
+          )}
+        </span>
       </header>
 
       <Board
@@ -205,11 +222,11 @@ const Game = () => {
       ) : (
         <div className="panel">
           <p className="prompt">
-            {missed ? 'Slice all the way through the shape' : 'Drag one straight cut to halve it'}
+            {missed ? 'Slice all the way through the shape' : 'Drag one straight cut'}
           </p>
           <p className="caption">
             {index === 0
-              ? 'Equal area on both sides. One try per shape.'
+              ? 'Leave equal area on each side. One try per shape.'
               : `Shape ${index + 1} of ${SHAPES_PER_DAY}`}
           </p>
         </div>

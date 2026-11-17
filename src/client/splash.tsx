@@ -1,63 +1,154 @@
 import './index.css';
 
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { type MouseEvent, StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
-import { type InitResponse, formatPct, prettyDate } from '../shared/api';
+import {
+  type InitResponse,
+  errorOf,
+  formatPct,
+  gradeOf,
+  prettyDate,
+  untilNextPuzzle,
+} from '../shared/api';
 import { shapesForDate } from '../shared/shapes';
 import { Board } from './components/Board';
+import { DemoBoard } from './components/DemoBoard';
+import { Logo } from './components/Logo';
+import { Mini } from './components/Mini';
 import { getJson } from './lib/api';
+import { applyPalette } from './lib/theme';
 
 const Splash = () => {
   const [init, setInit] = useState<InitResponse | null>(null);
+  const [picked, setPicked] = useState(0);
+  const [countdown, setCountdown] = useState(() => untilNextPuzzle());
 
   useEffect(() => {
     const load = async () => {
       try {
-        setInit(await getJson<InitResponse>('/api/init'));
+        const data = await getJson<InitResponse>('/api/init');
+        applyPalette(data.date);
+        setInit(data);
       } catch (error) {
         console.error('Failed to load puzzle', error);
       }
     };
     void load();
     // Coming back from the expanded game: pick up the fresh result.
-    const refresh = () => void load();
+    const refresh = () => {
+      void load();
+      setCountdown(untilNextPuzzle());
+    };
     window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
+    const timer = setInterval(() => setCountdown(untilNextPuzzle()), 30_000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      clearInterval(timer);
+    };
   }, []);
 
-  const teaser = useMemo(() => (init ? shapesForDate(init.date)[0] : undefined), [init]);
+  const shapes = useMemo(() => (init ? shapesForDate(init.date) : []), [init]);
   const played = init?.result ?? null;
+  const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
 
-  const meta = init
-    ? [
-        `#${init.number}`,
-        prettyDate(init.date),
-        init.players > 0 ? `${init.players} played` : null,
-        init.streak > 1 ? `${init.streak}-day streak` : null,
-      ].filter((part) => part !== null)
-    : [];
+  if (played && init) {
+    const shape = shapes[picked];
+    return (
+      <main className="screen splash done">
+        <header className="done-head">
+          <Logo size="small" />
+          <p className="done-score">
+            <span>#{init.number}</span>
+            <strong>{formatPct(played.total)}%</strong> off
+          </p>
+        </header>
+
+        <div className="recap" role="tablist" aria-label="Your cuts">
+          {played.shares.map((s, i) => {
+            const each = shapes[i];
+            const grade = gradeOf(errorOf(s));
+            return (
+              <button
+                key={i}
+                role="tab"
+                className={`recap-item grade-${grade}`}
+                aria-selected={i === picked}
+                aria-label={`Shape ${i + 1}, off by ${formatPct(errorOf(s))}`}
+                onClick={() => setPicked(i)}
+              >
+                {each && <Mini shape={each} cut={played.cuts[i]} />}
+                <span className="recap-off">{formatPct(errorOf(s))}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {shape && (
+          <Board
+            shape={shape}
+            key={picked}
+            cut={played.cuts[picked]}
+            split
+            label={`Your cut on shape ${picked + 1}`}
+          />
+        )}
+
+        <footer className="actions">
+          <button className="cta" onClick={open}>
+            See today&rsquo;s results
+          </button>
+          <p className="next">
+            {init.live ? (
+              <>
+                Next shapes in <strong>{countdown}</strong>
+              </>
+            ) : (
+              prettyDate(init.date)
+            )}
+          </p>
+        </footer>
+      </main>
+    );
+  }
+
+  const first = shapes[0];
+  const rival = init?.rival ?? null;
 
   return (
     <main className="screen splash">
       <header className="masthead">
-        <h1 className="logo" aria-label="Halve It">
-          Hal<span className="logo-cut" aria-hidden="true" />ve It
-        </h1>
-        <p className="tagline">Five shapes. One straight cut each. How close to 50/50 can you get?</p>
+        <Logo />
+        <p className="tagline">
+          Can you cut this <mark>perfectly in half?</mark>
+        </p>
       </header>
 
-      {teaser ? (
-        <Board shape={teaser} hint={!played} label="Today's first shape" />
-      ) : (
-        <div className="board board-empty" />
-      )}
+      {first ? <DemoBoard shape={first} label="A shape being cut into two equal halves" /> : <div className="board" />}
 
       <footer className="actions">
-        <button className="primary" onClick={(e) => requestExpandedMode(e.nativeEvent, 'game')}>
-          {played ? `Off by ${formatPct(played.total)}% · see everyone's cuts` : 'Start cutting'}
+        <ul className="chips" aria-label="Today">
+          {init && (
+            <li className="chip-meta">
+              #{init.number} · {prettyDate(init.date)}
+            </li>
+          )}
+          {rival ? (
+            <li className="chip-meta hot">
+              {rival.by} challenged you · beat {formatPct(rival.total)}%
+            </li>
+          ) : (
+            init &&
+            init.players > 0 && <li className="chip-meta">{init.players.toLocaleString()} played today</li>
+          )}
+          {init && init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
+        </ul>
+        <button className="cta" onClick={open}>
+          Start cutting
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="cta-icon">
+            <path d="M5 12h13M13 6l6 6-6 6" />
+          </svg>
         </button>
-        <p className="next">{meta.join(' · ')}&nbsp;</p>
       </footer>
     </main>
   );

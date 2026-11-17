@@ -5,16 +5,10 @@ import {
   type LeaderRow,
   type ResultsResponse,
 } from '../../shared/api';
-import { type Cut, isCut } from '../../shared/geometry';
-import { SHAPES_PER_DAY } from '../../shared/shapes';
-
-/** At most this many players' cuts are kept per day for the overlay. */
-const CROWD_LIMIT = 150;
 
 const keys = {
   results: (date: string) => `day:${date}:results`,
   board: (date: string) => `day:${date}:board`,
-  crowd: (date: string, shape: number) => `day:${date}:cuts:${shape}`,
   sum: (date: string) => `day:${date}:sum`,
   user: (userId: string) => `user:${userId}`,
 };
@@ -74,29 +68,9 @@ export const saveResult = async (
   });
   await redis.incrBy(keys.sum(date), Math.round(result.total * 10));
 
-  if ((await playerCount(date)) <= CROWD_LIMIT) {
-    await Promise.all(
-      result.cuts.map((cut, i) =>
-        redis.hSet(keys.crowd(date, i), { [username]: cut.map((n) => n.toFixed(1)).join(',') })
-      )
-    );
-  }
   if (live) await bumpStreak(userId, date);
 };
 
-const readCrowd = async (date: string, except: string | null): Promise<Cut[][]> =>
-  Promise.all(
-    Array.from({ length: SHAPES_PER_DAY }, async (_, i) => {
-      const all = await redis.hGetAll(keys.crowd(date, i));
-      const cuts: Cut[] = [];
-      for (const [name, raw] of Object.entries(all)) {
-        if (name === except) continue;
-        const cut = raw.split(',').map(Number);
-        if (isCut(cut)) cuts.push(cut);
-      }
-      return cuts;
-    })
-  );
 
 export const buildResults = async (
   date: string,
@@ -105,15 +79,21 @@ export const buildResults = async (
   currentDate: string
 ): Promise<ResultsResponse> => {
   const board = keys.board(date);
-  const [players, sum, rank, topRows, crowd, streak] = await Promise.all([
+  const [players, sum, rank, everyone, streak, prefs] = await Promise.all([
     redis.zCard(board),
     redis.get(keys.sum(date)),
     user ? redis.zRank(board, user.name) : Promise.resolve(undefined),
-    redis.zRange(board, 0, 9, { by: 'rank' }),
-    readCrowd(date, user?.name ?? null),
+    redis.zRange(board, 0, -1, { by: 'rank' }),
     user ? getStreak(user.id, currentDate) : Promise.resolve(0),
+    user ? redis.hMGet(keys.user(user.id), ['joined']) : Promise.resolve([]),
   ]);
-  const top: LeaderRow[] = topRows.map((row) => ({ name: row.member, total: row.score / 10 }));
+  const top: LeaderRow[] = everyone
+    .slice(0, 10)
+    .map((row) => ({ name: row.member, total: row.score / 10 }));
+
+  const mine = Math.round(result.total * 10);
+  const worse = everyone.filter((row) => row.score > mine).length;
+  const others = everyone.length - (rank === undefined ? 0 : 1);
   return {
     result,
     rank: rank === undefined ? null : rank + 1,
@@ -121,21 +101,25 @@ export const buildResults = async (
     average: players > 0 && sum ? Math.round(Number(sum) / players) / 10 : null,
     streak,
     top,
-    crowd,
+    sharperThan: others > 0 ? Math.round((worse / others) * 100) : null,
+    joined: prefs[0] === '1',
   };
+};
+
+export const setPref = async (userId: string, pref: 'joined', on: boolean): Promise<void> => {
+  if (on) await redis.hSet(keys.user(userId), { [pref]: '1' });
+  else await redis.hDel(keys.user(userId), [pref]);
 };
 
 /** Testing aid: forgets a player's result for a date so they can play it again. */
 export const resetResult = async (date: string, userId: string, username: string): Promise<boolean> => {
+  const challenges = await resetChallenges(date, userId, username);
   const result = await getResult(date, userId);
-  if (!result) return false;
+  if (!result) return challenges > 0;
 
   await redis.hDel(keys.results(date), [userId]);
   await redis.zRem(keys.board(date), [username]);
   await redis.incrBy(keys.sum(date), -Math.round(result.total * 10));
-  await Promise.all(
-    Array.from({ length: SHAPES_PER_DAY }, (_, i) => redis.hDel(keys.crowd(date, i), [username]))
-  );
 
   // Undo the streak step this result earned, so replaying doesn't inflate it.
   const [last, streak] = await redis.hMGet(keys.user(userId), ['last', 'streak']);
@@ -149,4 +133,57 @@ export const resetResult = async (date: string, userId: string, username: string
     await redis.hIncrBy(keys.user(userId), 'games', -1);
   }
   return true;
+};
+
+const challengeKeys = {
+  /** Challenges received, per recipient: challenger name -> their total x10. */
+  inbox: (date: string, to: string) => `day:${date}:challenged:${to.toLowerCase()}`,
+  /** How many challenges a player has sent for a puzzle. */
+  sent: (date: string, userId: string) => `day:${date}:sent:${userId}`,
+  /** Who a player has challenged for a puzzle: lowercased name -> 1. */
+  sentTo: (date: string, userId: string) => `day:${date}:sent-to:${userId}`,
+};
+
+export const challengesSent = async (date: string, userId: string): Promise<number> =>
+  Number(await redis.get(challengeKeys.sent(date, userId))) || 0;
+
+export const alreadyChallenged = async (date: string, userId: string, to: string): Promise<boolean> =>
+  (await redis.hGet(challengeKeys.sentTo(date, userId), to.toLowerCase())) !== undefined;
+
+export const recordChallenge = async (
+  date: string,
+  userId: string,
+  from: string,
+  to: string,
+  total: number
+): Promise<number> => {
+  await redis.hSet(challengeKeys.inbox(date, to), { [from]: String(Math.round(total * 10)) });
+  await redis.expire(challengeKeys.inbox(date, to), 60 * 60 * 24 * 30);
+  await redis.hSet(challengeKeys.sentTo(date, userId), { [to.toLowerCase()]: '1' });
+  await redis.expire(challengeKeys.sentTo(date, userId), 60 * 60 * 24 * 30);
+  const sent = await redis.incrBy(challengeKeys.sent(date, userId), 1);
+  await redis.expire(challengeKeys.sent(date, userId), 60 * 60 * 24 * 30);
+  return sent;
+};
+
+/** The strongest challenger a player has for a puzzle, if any. */
+export const getRival = async (
+  date: string,
+  username: string
+): Promise<{ by: string; total: number } | null> => {
+  const all = await redis.hGetAll(challengeKeys.inbox(date, username));
+  let best: { by: string; total: number } | null = null;
+  for (const [by, raw] of Object.entries(all)) {
+    const total = Number(raw) / 10;
+    if (Number.isFinite(total) && (!best || total < best.total)) best = { by, total };
+  }
+  return best;
+};
+
+/** Testing aid: forgets the challenges a player sent for a puzzle. Returns how many. */
+const resetChallenges = async (date: string, userId: string, username: string): Promise<number> => {
+  const recipients = await redis.hKeys(challengeKeys.sentTo(date, userId));
+  await Promise.all(recipients.map((to) => redis.hDel(challengeKeys.inbox(date, to), [username])));
+  await redis.del(challengeKeys.sentTo(date, userId), challengeKeys.sent(date, userId));
+  return recipients.length;
 };

@@ -1,0 +1,103 @@
+/**
+ * Local preview of the game's pages with made-up data, for checking visuals
+ * without a Reddit playtest. Run: npx vite --config tools/preview.config.ts
+ * Pick a scenario with ?state=fresh | played | rival | results-crowd.
+ */
+import { defineConfig, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+import { resolve } from 'node:path';
+import type { InitResponse, ResultsResponse } from '../src/shared/api';
+import { leftShare } from '../src/shared/geometry';
+import { shapesForDate } from '../src/shared/shapes';
+
+const DATE = '2026-11-20';
+
+const scenario = (referer: string | undefined): string => {
+  try {
+    return new URL(referer ?? '').searchParams.get('state') ?? 'fresh';
+  } catch {
+    return 'fresh';
+  }
+};
+
+const playedResult = () => {
+  const shapes = shapesForDate(DATE);
+  const offsets = [0.6, 1.8, -2.2, 3.4, -5.1];
+  const cuts = shapes.map((_, i): [number, number, number, number] => [
+    12,
+    50 + (offsets[i] ?? 0) * 2 + i * 3,
+    88,
+    50 - i * 4,
+  ]);
+  const shares = shapes.map((shape, i) => {
+    const cut = cuts[i];
+    return cut ? Math.round(leftShare(shape, cut) * 10) / 10 : 50;
+  });
+  const total = Math.round(shares.reduce((s, x) => s + Math.abs(50 - x), 0) * 10) / 10;
+  return { cuts, shares, total, shared: false };
+};
+
+const mockApi = (): Plugin => ({
+  name: 'halve-it-mock-api',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (!req.url?.startsWith('/api/')) return next();
+      const state = scenario(req.headers.referer);
+      const played = state !== 'fresh' && state !== 'rival';
+      const result = played ? playedResult() : null;
+      const send = (body: unknown) => {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(body));
+      };
+      if (req.url.startsWith('/api/init')) {
+        const init: InitResponse = {
+          date: DATE,
+          number: 4,
+          live: true,
+          username: 'PetMMO',
+          result,
+          streak: played ? 4 : 3,
+          players: 128,
+          rival: state === 'rival' ? { by: 'SanctuaryZ', total: 6.6 } : null,
+        };
+        return send(init);
+      }
+      if (req.url.startsWith('/api/results') || req.url.startsWith('/api/submit')) {
+        const r = result ?? playedResult();
+        const data: ResultsResponse = {
+          result: r,
+          rank: 23,
+          players: 128,
+          average: 11.4,
+          streak: 4,
+          top: [
+            { name: 'SanctuaryZ', total: 2.1 },
+            { name: 'quietgeometry', total: 3.4 },
+            { name: 'knife_steady', total: 3.9 },
+          ],
+          sharperThan: 82,
+          joined: false,
+        };
+        return send(data);
+      }
+      return send({ status: 'ok' });
+    });
+  },
+  transformIndexHtml() {
+    // Stand-in for the context Reddit injects into the web view.
+    return [
+      {
+        tag: 'script',
+        children:
+          "globalThis.devvit = { context: { subredditName: 'halve_it', postId: 't3_demo', username: 'PetMMO' }, webViewMode: 'inline' };",
+        injectTo: 'head-prepend',
+      },
+    ];
+  },
+});
+
+export default defineConfig({
+  root: resolve(import.meta.dirname, '../src/client'),
+  plugins: [react(), mockApi()],
+  server: { port: 5199, strictPort: true },
+});

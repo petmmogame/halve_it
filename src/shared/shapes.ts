@@ -1,4 +1,4 @@
-import type { Pt, Ring, Shape } from './geometry';
+import { type Pt, type Ring, type Shape, leftShare, ringArea, shapeArea } from './geometry';
 
 export const SHAPES_PER_DAY = 5;
 
@@ -196,6 +196,26 @@ const fit = (rings: Ring[], rotation: number): Ring[] => {
 const KINDS = ['polygon', 'ortho', 'star', 'blob', 'crescent', 'holed', 'pair'] as const;
 type Kind = (typeof KINDS)[number];
 
+/** Directions sampled when judging difficulty, spread evenly over a half turn. */
+const PROBE_ANGLES = 12;
+
+/**
+ * How misleading a shape is to the eye: the average distance from 50/50 of
+ * straight cuts through the middle of its outline, where a player naturally
+ * aims. Near 0 for shapes that are symmetric about their middle; large for
+ * lopsided shapes, holes and split pieces. `fit` puts that middle at (50, 50).
+ */
+export const difficulty = (shape: Shape): number => {
+  let sum = 0;
+  for (let i = 0; i < PROBE_ANGLES; i++) {
+    const angle = (i / PROBE_ANGLES) * Math.PI;
+    const dx = Math.cos(angle) * 10;
+    const dy = Math.sin(angle) * 10;
+    sum += Math.abs(50 - leftShare(shape, [50 - dx, 50 - dy, 50 + dx, 50 + dy]));
+  }
+  return sum / PROBE_ANGLES;
+};
+
 const build = (kind: Kind, rng: Rng): Shape => {
   const solid = (pts: Pt[]): Ring[] => [{ pts, hole: false }];
   let rings: Ring[];
@@ -226,10 +246,135 @@ const build = (kind: Kind, rng: Rng): Shape => {
 };
 
 /**
- * The five shapes for a date (YYYY-MM-DD). Same for every player, and they
- * get stranger as the round goes on.
+ * Target difficulty for each slot, rising through the round. Values are in the
+ * units of `difficulty` (average points off 50/50 for a cut through the middle).
+ */
+const TARGETS = [2, 4, 7, 12, 18] as const;
+
+/**
+ * Families that can reach each slot's target, from measuring thousands of
+ * generated shapes. Holes and stars stay near-symmetric so they open the round;
+ * crescents and split pairs mislead the eye most so they close it.
+ */
+const ELIGIBLE: readonly (readonly Kind[])[] = [
+  ['blob', 'holed', 'star', 'polygon'],
+  ['star', 'blob', 'holed', 'polygon', 'ortho'],
+  ['polygon', 'ortho', 'star', 'pair'],
+  ['polygon', 'ortho', 'pair'],
+  ['crescent', 'pair'],
+];
+
+/** Acceptable shapes considered per slot; the one nearest the target is kept. */
+const CANDIDATES = 8;
+/** Give up looking for acceptable shapes after this many tries in one slot. */
+const MAX_ATTEMPTS = 60;
+
+/** Quality limits, in board units (the board is 100×100, shapes span 68). */
+const QUALITY = {
+  /** Each solid piece must be at least this thick: 2·area ÷ perimeter, about a strip's width. */
+  minThickness: 8,
+  /** A split pair's smaller piece must hold at least this share of the total area. */
+  minPieceShare: 0.2,
+  /** The shape's bounding box must not be narrower than this fraction of its length. */
+  minAspect: 0.45,
+  /** Total area must be at least this much of the board, so nothing reads as a crumb. */
+  minArea: 900,
+  /** A hole must keep at least this much material between it and the outer edge. */
+  minRim: 6,
+};
+
+const perimeter = (pts: readonly Pt[]): number =>
+  pts.reduce((sum, p, i) => {
+    const q = pts[(i + 1) % pts.length] ?? p;
+    return sum + Math.hypot(q[0] - p[0], q[1] - p[1]);
+  }, 0);
+
+const distanceToSegment = (p: Pt, a: Pt, b: Pt): number => {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+};
+
+/** Rejects shapes that would look absurd or be unfair: slivers, crumbs, paper-thin rims. */
+export const isWellFormed = (shape: Shape): boolean => {
+  const total = shapeArea(shape);
+  if (total < QUALITY.minArea) return false;
+
+  const solids = shape.rings.filter((r) => !r.hole);
+  const holes = shape.rings.filter((r) => r.hole);
+  for (const ring of solids) {
+    const area = ringArea(ring.pts);
+    if ((2 * area) / perimeter(ring.pts) < QUALITY.minThickness) return false;
+    if (solids.length > 1 && area / total < QUALITY.minPieceShare) return false;
+  }
+
+  const xs = shape.rings.flatMap((r) => r.pts.map((p) => p[0]));
+  const ys = shape.rings.flatMap((r) => r.pts.map((p) => p[1]));
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...ys) - Math.min(...ys);
+  if (Math.min(w, h) / Math.max(w, h) < QUALITY.minAspect) return false;
+
+  for (const hole of holes) {
+    for (const p of hole.pts) {
+      for (const outer of solids) {
+        for (let i = 0; i < outer.pts.length; i++) {
+          const a = outer.pts[i];
+          const b = outer.pts[(i + 1) % outer.pts.length];
+          if (a && b && distanceToSegment(p, a, b) < QUALITY.minRim) return false;
+        }
+      }
+    }
+  }
+  return true;
+};
+
+/** Puzzles up to this date were already played with the original generator. */
+const LAST_LEGACY_DATE = '2026-11-17';
+
+/**
+ * The five shapes for a date (YYYY-MM-DD). Same for every player. Each slot
+ * uses a different family, and the round always runs from easiest to hardest.
  */
 export const shapesForDate = (date: string): Shape[] => {
+  if (date <= LAST_LEGACY_DATE) return legacyShapesForDate(date);
+  const rng = mulberry32(hashString(`halve-it:v2:${date}`));
+  // Families are chosen from the hardest slot down: later slots have the fewest
+  // options, so filling them first means no slot is left without a fresh family.
+  const used = new Set<Kind>();
+  const kinds: Kind[] = [];
+  for (let slot = TARGETS.length - 1; slot >= 0; slot--) {
+    const options = (ELIGIBLE[slot] ?? []).filter((kind) => !used.has(kind));
+    const kind = options[Math.floor(rng() * options.length)] ?? 'polygon';
+    used.add(kind);
+    kinds[slot] = kind;
+  }
+  const picked = TARGETS.map((target, slot) => {
+    const kind = kinds[slot] ?? 'polygon';
+    let best: { shape: Shape; score: number } | null = null;
+    let accepted = 0;
+    for (let attempt = 0; attempt < MAX_ATTEMPTS && accepted < CANDIDATES; attempt++) {
+      const shape = build(kind, rng);
+      if (!isWellFormed(shape)) continue;
+      accepted++;
+      const score = difficulty(shape);
+      if (!best || Math.abs(score - target) < Math.abs(best.score - target)) best = { shape, score };
+    }
+    // Never seen in testing, but if a family keeps failing the quality gate,
+    // fall back to a blob: they are round enough to always pass.
+    if (!best) {
+      let shape = build('blob', rng);
+      while (!isWellFormed(shape)) shape = build('blob', rng);
+      best = { shape, score: difficulty(shape) };
+    }
+    return best;
+  });
+  // The nearest candidate can still overshoot a neighbour, so settle the order.
+  return picked.sort((a, b) => a.score - b.score).map((p) => p.shape);
+};
+
+/** The original generator, kept so puzzles already played stay the same. */
+const legacyShapesForDate = (date: string): Shape[] => {
   const rng = mulberry32(hashString(`halve-it:${date}`));
   const coin = (a: Kind, b: Kind): [Kind, Kind] => (rng() < 0.5 ? [a, b] : [b, a]);
   const [angular, otherAngular] = coin('ortho', 'star');

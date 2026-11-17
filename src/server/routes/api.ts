@@ -2,6 +2,9 @@ import { Hono } from 'hono';
 import { context, reddit } from '@devvit/web/server';
 import {
   type ApiError,
+  CHALLENGE_LIMIT,
+  type ChallengeResponse,
+  type LookupResponse,
   type DayResult,
   GRADE_EMOJI,
   type InitResponse,
@@ -9,6 +12,8 @@ import {
   errorOf,
   formatPct,
   gradeOf,
+  isUsername,
+  prettyDate,
   puzzleNumber,
   totalError,
 } from '../../shared/api';
@@ -16,15 +21,21 @@ import { cutLength, isCut, leftShare } from '../../shared/geometry';
 import { SHAPES_PER_DAY, shapesForDate } from '../../shared/shapes';
 import { postDate, today } from '../core/post';
 import {
+  alreadyChallenged,
   buildResults,
+  challengesSent,
+  getRival,
+  recordChallenge,
   getResult,
   getStreak,
   markShared,
   playerCount,
   saveResult,
+  setPref,
 } from '../core/store';
 
 export const api = new Hono();
+
 
 const fail = (message: string): ApiError => ({ status: 'error', message });
 
@@ -55,10 +66,11 @@ api.get('/init', async (c) => {
   const date = postDate();
   const now = today();
   const user = await currentUser();
-  const [result, streak, players] = await Promise.all([
+  const [result, streak, players, rival] = await Promise.all([
     user ? getResult(date, user.id) : null,
     user ? getStreak(user.id, now) : 0,
     playerCount(date),
+    user ? getRival(date, user.name) : null,
   ]);
   return c.json<InitResponse>({
     date,
@@ -68,6 +80,7 @@ api.get('/init', async (c) => {
     result,
     streak,
     players,
+    rival,
   });
 });
 
@@ -120,4 +133,81 @@ api.post('/share', async (c) => {
   }
   await markShared(date, user.id, result);
   return c.json({ status: 'ok' });
+});
+
+/** Confirms a Reddit username exists, so the challenge panel can check as you type. */
+api.get('/user-lookup', async (c) => {
+  const name = c.req.query('name')?.replace(/^\/?u\//i, '');
+  if (!isUsername(name)) return c.json(fail('Not a valid username'), 400);
+  try {
+    const user = await reddit.getUserByUsername(name);
+    if (!user) return c.json(fail('No Reddit user by that name'), 404);
+    return c.json<LookupResponse>({ name: user.username });
+  } catch {
+    return c.json(fail('No Reddit user by that name'), 404);
+  }
+});
+
+/** Sends a Reddit private message challenging another user to this post's puzzle. */
+api.post('/challenge', async (c) => {
+  const date = postDate();
+  const { postId, subredditName } = context;
+  const user = await currentUser();
+  const body = await c.req.json<{ to?: unknown }>().catch(() => ({ to: undefined }));
+  const rawTo = typeof body.to === 'string' ? body.to.trim().replace(/^\/?u\//i, '') : undefined;
+
+  if (!user || !postId) return c.json(fail('Log in to challenge a friend.'), 400);
+  if (!isUsername(rawTo)) return c.json(fail('That is not a valid username.'), 400);
+  if (rawTo.toLowerCase() === user.name.toLowerCase()) {
+    return c.json(fail("You can't challenge yourself."), 400);
+  }
+  const result = await getResult(date, user.id);
+  if (!result) return c.json(fail('Play this puzzle first.'), 400);
+
+  const sent = await challengesSent(date, user.id);
+  if (sent >= CHALLENGE_LIMIT) {
+    return c.json(fail(`You've sent all ${CHALLENGE_LIMIT} challenges for this puzzle.`), 429);
+  }
+  const target = await reddit.getUserByUsername(rawTo).catch(() => undefined);
+  if (!target) return c.json(fail('No Reddit user by that name.'), 404);
+  if (await alreadyChallenged(date, user.id, target.username)) {
+    return c.json(fail(`You already challenged u/${target.username} today.`), 409);
+  }
+
+  const number = puzzleNumber(date);
+  const squares = result.shares.map((s) => GRADE_EMOJI[gradeOf(errorOf(s))]).join('');
+  const link = `https://www.reddit.com/r/${subredditName}/comments/${postId.replace(/^t3_/, '')}/`;
+  try {
+    await reddit.sendPrivateMessage({
+      to: target.username,
+      // Reddit shows these as chat requests whose preview runs the subject into
+      // the body, so the subject doesn't repeat the challenger's name.
+      subject: `Halve It #${number} challenge`,
+      text: [
+        `u/${user.name} was off by **${formatPct(result.total)}%** in total. Can you cut closer to 50/50?`,
+        squares,
+        `[Play Halve It #${number} (${prettyDate(date)})](${link})`,
+        `^(You got this because a player sent you a challenge from r/${subredditName}.)`,
+      ].join('\n\n'),
+    });
+  } catch (error) {
+    console.error('Failed to send challenge', error);
+    return c.json(fail("Reddit wouldn't deliver that message. Try again later."), 502);
+  }
+  const used = await recordChallenge(date, user.id, user.name, target.username, result.total);
+  return c.json<ChallengeResponse>({ to: target.username, remaining: CHALLENGE_LIMIT - used });
+});
+
+/** Subscribes the player to the subreddit the game lives in. */
+api.post('/join', async (c) => {
+  const user = await currentUser();
+  if (!user) return c.json(fail('Log in to join.'), 400);
+  try {
+    await reddit.subscribeToCurrentSubreddit();
+  } catch (error) {
+    console.error('Failed to subscribe', error);
+    return c.json(fail("Couldn't join right now. Try again later."), 502);
+  }
+  await setPref(user.id, 'joined', true);
+  return c.json({ joined: true });
 });

@@ -34,7 +34,7 @@ menu.post('/reset-result', async (c) => {
     return c.json<UiResponse>(
       {
         showToast: cleared
-          ? `Cleared your result for ${date}. Refresh the post to play again.`
+          ? `Cleared your result and challenges for ${date}. Refresh the post to play again.`
           : `No saved result for ${date}`,
       },
       200

@@ -61,7 +61,23 @@ export type InitResponse = {
   result: DayResult | null;
   streak: number;
   players: number;
+  /** Someone who challenged this player to today's puzzle. */
+  rival: Rival | null;
 };
+
+export type Rival = { by: string; total: number };
+
+/** Most friends one player may challenge per puzzle. */
+export const CHALLENGE_LIMIT = 5;
+
+export const isUsername = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(value);
+
+export type LookupResponse = { name: string };
+
+export type ChallengeRequest = { to: string };
+
+export type ChallengeResponse = { to: string; remaining: number };
 
 export type LeaderRow = { name: string; total: number };
 
@@ -73,8 +89,19 @@ export type ResultsResponse = {
   average: number | null;
   streak: number;
   top: LeaderRow[];
-  /** Other players' cuts, per shape. */
-  crowd: Cut[][];
+  /** Share of other players this result beat, 0..100; null until someone else plays. */
+  sharperThan: number | null;
+  /** Whether the player joined the subreddit from the game. */
+  joined: boolean;
+};
+
+export const untilNextPuzzle = (now = Date.now()): string => {
+  const d = new Date(now);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 5);
+  const minutes = Math.max(1, Math.round((next - now) / 60_000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
 export type SubmitRequest = { cuts: Cut[] };

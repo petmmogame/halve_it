@@ -55,6 +55,30 @@ export const leftShare = (shape: Shape, cut: Cut): number => {
   return Math.min(100, Math.max(0, (left / total) * 100));
 };
 
+/**
+ * A cut at the given angle (radians) leaving `target` percent of the shape on
+ * its left. With the default of 50, the cut splits the shape exactly in half.
+ */
+export const halvingCut = (shape: Shape, angle: number, target = 50): Cut => {
+  const ux = Math.cos(angle);
+  const uy = Math.sin(angle);
+  // Slide a line along its normal until the left side holds the target share.
+  const at = (offset: number): Cut => {
+    const cx = 50 - uy * offset;
+    const cy = 50 + ux * offset;
+    return [cx - ux * 60, cy - uy * 60, cx + ux * 60, cy + uy * 60];
+  };
+  let lo = -60;
+  let hi = 60;
+  const rising = leftShare(shape, at(hi)) > leftShare(shape, at(lo));
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (leftShare(shape, at(mid)) < target === rising) lo = mid;
+    else hi = mid;
+  }
+  return at((lo + hi) / 2);
+};
+
 export const cutLength = (cut: Cut): number =>
   Math.hypot(cut[2] - cut[0], cut[3] - cut[1]);
 
