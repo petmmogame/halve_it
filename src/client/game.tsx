@@ -1,0 +1,228 @@
+import './index.css';
+
+import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  type Grade,
+  type InitResponse,
+  type ResultsResponse,
+  type SubmitRequest,
+  errorOf,
+  formatPct,
+  gradeOf,
+} from '../shared/api';
+import { type Cut, leftShare } from '../shared/geometry';
+import { SHAPES_PER_DAY, shapesForDate } from '../shared/shapes';
+import { Board } from './components/Board';
+import { Results } from './components/Results';
+import { getJson } from './lib/api';
+import { journey } from './lib/journey';
+
+const VERDICT: Record<Grade, string> = {
+  great: 'Dead centre',
+  good: 'Clean cut',
+  okay: 'A bit lopsided',
+  rough: 'Butchered',
+};
+
+const useCountUp = (target: number, ms = 650): number => {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    const began = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const t = Math.min(1, (now - began) / ms);
+      setValue(target * (1 - (1 - t) ** 3));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target, ms]);
+  return value;
+};
+
+const Split = ({ share, last, onNext }: { share: number; last: boolean; onNext: () => void }) => {
+  const error = errorOf(share);
+  const grade = gradeOf(error);
+  const shown = useCountUp(share);
+  const settled = Math.abs(shown - share) < 0.05;
+  return (
+    <div className="panel">
+      <p className="split" aria-live="polite">
+        <span className="chip chip-a">{formatPct(shown)}</span>
+        <span className="chip chip-b">{formatPct(100 - shown)}</span>
+      </p>
+      <p className={`verdict grade-${grade}${settled ? ' in' : ''}`}>
+        {error === 0 ? 'Perfect halves' : `${VERDICT[grade]} · off by ${formatPct(error)}`}
+      </p>
+      <button className="primary" onClick={onNext}>
+        {last ? 'See how everyone cut' : 'Next shape'}
+      </button>
+    </div>
+  );
+};
+
+type Phase =
+  | { name: 'loading' }
+  | { name: 'failed'; message: string }
+  | { name: 'play' }
+  | { name: 'results' };
+
+const Game = () => {
+  const [init, setInit] = useState<InitResponse | null>(null);
+  const [phase, setPhase] = useState<Phase>({ name: 'loading' });
+  const [cuts, setCuts] = useState<Cut[]>([]);
+  const [revealed, setRevealed] = useState(false);
+  const [missed, setMissed] = useState(false);
+  const [results, setResults] = useState<ResultsResponse | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const data = await getJson<InitResponse>('/api/init');
+        setInit(data);
+        if (data.result) {
+          setResults(await getJson<ResultsResponse>('/api/results'));
+          setPhase({ name: 'results' });
+        } else {
+          setPhase({ name: 'play' });
+        }
+        journey.ready();
+      } catch (error) {
+        setPhase({
+          name: 'failed',
+          message: error instanceof Error ? error.message : 'Something went wrong',
+        });
+      }
+    };
+    void load();
+  }, []);
+
+  const shapes = useMemo(() => (init ? shapesForDate(init.date) : []), [init]);
+
+  const submit = async (all: Cut[]) => {
+    setSubmitError(null);
+    try {
+      const body: SubmitRequest = { cuts: all };
+      const saved = await getJson<ResultsResponse>('/api/submit', body);
+      setResults(saved);
+      journey.finish(saved.result.total);
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Could not save your cuts');
+    }
+  };
+
+  if (phase.name === 'loading') {
+    return (
+      <main className="screen centered">
+        <p className="caption">Laying out the shapes…</p>
+      </main>
+    );
+  }
+  if (phase.name === 'failed' || !init) {
+    return (
+      <main className="screen centered">
+        <p className="caption">{phase.name === 'failed' ? phase.message : 'Something went wrong'}</p>
+        <button className="primary" onClick={() => location.reload()}>
+          Try again
+        </button>
+      </main>
+    );
+  }
+
+  if (phase.name === 'results') {
+    if (results) return <Results init={init} shapes={shapes} data={results} />;
+    return (
+      <main className="screen centered">
+        <p className="caption">{submitError ?? 'Comparing your cuts…'}</p>
+        {submitError && (
+          <button className="primary" onClick={() => void submit(cuts)}>
+            Try again
+          </button>
+        )}
+      </main>
+    );
+  }
+
+  const index = revealed ? cuts.length - 1 : cuts.length;
+  const shape = shapes[index];
+  const shares = cuts.map((cut, i) => {
+    const s = shapes[i];
+    return s ? Math.round(leftShare(s, cut) * 10) / 10 : 50;
+  });
+  const running = shares.reduce((sum, s) => sum + errorOf(s), 0);
+  const currentShare = shares[index];
+  if (!shape) return null;
+
+  const onCut = (cut: Cut) => {
+    const all = [...cuts, cut];
+    setCuts(all);
+    setRevealed(true);
+    setMissed(false);
+    if (all.length === 1) journey.start();
+    const cutShape = shapes[all.length - 1];
+    if (cutShape) {
+      journey.shapeCut(all.length, SHAPES_PER_DAY, gradeOf(errorOf(leftShare(cutShape, cut))));
+    }
+    if (all.length === SHAPES_PER_DAY) void submit(all);
+  };
+
+  const next = () => {
+    setRevealed(false);
+    if (cuts.length === SHAPES_PER_DAY) setPhase({ name: 'results' });
+  };
+
+  return (
+    <main className="screen play">
+      <header className="bar">
+        <span className="wordmark">Halve It</span>
+        <ol className="pips" aria-label={`Shape ${index + 1} of ${SHAPES_PER_DAY}`}>
+          {Array.from({ length: SHAPES_PER_DAY }, (_, i) => {
+            const s = shares[i];
+            const state = s === undefined ? (i === index ? 'now' : 'todo') : `grade-${gradeOf(errorOf(s))}`;
+            return <li key={i} className={`pip ${state}`} />;
+          })}
+        </ol>
+        <span className="running">{cuts.length > 0 ? `off by ${formatPct(running)}` : `#${init.number}`}</span>
+      </header>
+
+      <Board
+        key={`board-${index}`}
+        shape={shape}
+        cut={revealed ? cuts[index] : undefined}
+        split={revealed}
+        hint={index === 0 && !revealed}
+        label={`Shape ${index + 1} of ${SHAPES_PER_DAY}`}
+        {...(revealed ? {} : { onCut, onMiss: () => setMissed(true) })}
+      />
+
+      {revealed && currentShare !== undefined ? (
+        <Split
+          key={`split-${index}`}
+          share={currentShare}
+          last={cuts.length === SHAPES_PER_DAY}
+          onNext={next}
+        />
+      ) : (
+        <div className="panel">
+          <p className="prompt">
+            {missed ? 'Slice all the way through the shape' : 'Drag one straight cut to halve it'}
+          </p>
+          <p className="caption">
+            {index === 0
+              ? 'Equal area on both sides. One try per shape.'
+              : `Shape ${index + 1} of ${SHAPES_PER_DAY}`}
+          </p>
+        </div>
+      )}
+    </main>
+  );
+};
+
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <Game />
+    </StrictMode>
+  );
+}
