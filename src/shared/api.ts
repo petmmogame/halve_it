@@ -61,23 +61,20 @@ export type InitResponse = {
   result: DayResult | null;
   streak: number;
   players: number;
-  /** Someone who challenged this player to today's puzzle. */
-  rival: Rival | null;
 };
 
-export type Rival = { by: string; total: number };
+/** The score comment a player can post, shared so the preview matches exactly what is posted. */
+export const scoreComment = (number: number, result: DayResult): string => {
+  const squares = result.shares.map((s) => GRADE_EMOJI[gradeOf(errorOf(s))]).join('');
+  const splits = result.shares
+    .map((s) => `${formatPct(Math.max(s, 100 - s))}/${formatPct(Math.min(s, 100 - s))}`)
+    .join(' · ');
+  return `Halve It #${number}: off by ${formatPct(result.total)}% in total
 
-/** Most friends one player may challenge per puzzle. */
-export const CHALLENGE_LIMIT = 5;
+${squares}
 
-export const isUsername = (value: unknown): value is string =>
-  typeof value === 'string' && /^[A-Za-z0-9_-]{3,20}$/.test(value);
-
-export type LookupResponse = { name: string };
-
-export type ChallengeRequest = { to: string };
-
-export type ChallengeResponse = { to: string; remaining: number };
+${splits}`;
+};
 
 export type LeaderRow = { name: string; total: number };
 

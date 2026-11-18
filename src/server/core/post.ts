@@ -1,6 +1,7 @@
 import { context, reddit, redis } from '@devvit/web/server';
 import { isT3 } from '@devvit/web/shared';
 import { FIRST_DATE, isDateString, prettyDate, puzzleNumber, utcDate } from '../../shared/api';
+import { RETENTION_SECONDS } from './store';
 
 export const today = (): string => {
   const date = utcDate(Date.now());
@@ -11,6 +12,12 @@ export const today = (): string => {
 export const postDate = (): string => {
   const date = context.postData?.date;
   return isDateString(date) ? date : today();
+};
+
+const postKeys = {
+  forDate: (date: string) => `post:${date}`,
+  date: (postId: string) => `post-date:${postId}`,
+  thread: (postId: string) => `thread:${postId}`,
 };
 
 /** False when a post has been deleted or removed, so the day's puzzle gets posted again. */
@@ -24,10 +31,35 @@ const stillUp = async (id: string): Promise<boolean> => {
   }
 };
 
+const THREAD_TEXT = [
+  '**Share your Halve It results here!**',
+  'After you play, tap **Post score as comment** and your score is added as a reply to this comment.',
+].join('\n\n');
+
+/**
+ * The pinned comment that score comments reply to, as the Devvit Rules ask for
+ * score sharing. Created with the post, or on first use for older posts.
+ */
+export const resultsThread = async (postId: string): Promise<string> => {
+  const saved = await redis.get(postKeys.thread(postId));
+  if (saved) return saved;
+  if (!isT3(postId)) throw new Error(`Not a post id: ${postId}`);
+
+  const comment = await reddit.submitComment({ id: postId, text: THREAD_TEXT, runAs: 'APP' });
+  try {
+    await comment.distinguish(true);
+  } catch (error) {
+    // Pinning needs the app's moderator rights; an unpinned thread still works.
+    console.error('Could not pin the results thread', error);
+  }
+  await redis.set(postKeys.thread(postId), comment.id);
+  await redis.expire(postKeys.thread(postId), RETENTION_SECONDS);
+  return comment.id;
+};
+
 /** Creates the post for a date, or returns the existing one. */
 export const ensureDailyPost = async (date: string): Promise<{ id: string; created: boolean }> => {
-  const key = `post:${date}`;
-  const existing = await redis.get(key);
+  const existing = await redis.get(postKeys.forDate(date));
   if (existing && (await stillUp(existing))) return { id: existing, created: false };
 
   const post = await reddit.submitCustomPost({
@@ -37,7 +69,28 @@ export const ensureDailyPost = async (date: string): Promise<{ id: string; creat
       text: `Halve It #${puzzleNumber(date)}: five shapes, one straight cut each. Get as close to a 50/50 split as you can. Open this post on new Reddit or the app to play.`,
     },
   });
-  await redis.set(key, post.id);
-  await redis.set(`post-date:${post.id}`, date);
+  await redis.set(postKeys.forDate(date), post.id);
+  await redis.set(postKeys.date(post.id), date);
+  await Promise.all(
+    [postKeys.forDate(date), postKeys.date(post.id)].map((key) => redis.expire(key, RETENTION_SECONDS))
+  );
+  await resultsThread(post.id).catch((error: unknown) => {
+    console.error('Could not start the results thread', error);
+  });
   return { id: post.id, created: true };
+};
+
+/** Forgets everything stored about a deleted post. */
+export const forgetPost = async (postId: string): Promise<void> => {
+  const date = await redis.get(postKeys.date(postId));
+  if (date && (await redis.get(postKeys.forDate(date))) === postId) {
+    await redis.del(postKeys.forDate(date));
+  }
+  await redis.del(postKeys.date(postId), postKeys.thread(postId));
+};
+
+
+/** Drops a post's results thread so the next score comment starts a new one. */
+export const forgetThread = async (postId: string): Promise<void> => {
+  await redis.del(postKeys.thread(postId));
 };

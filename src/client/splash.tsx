@@ -113,7 +113,6 @@ const Splash = () => {
   }
 
   const first = shapes[0];
-  const rival = init?.rival ?? null;
 
   return (
     <main className="screen splash">
@@ -133,13 +132,8 @@ const Splash = () => {
               #{init.number} · {prettyDate(init.date)}
             </li>
           )}
-          {rival ? (
-            <li className="chip-meta hot">
-              {rival.by} challenged you · beat {formatPct(rival.total)}%
-            </li>
-          ) : (
-            init &&
-            init.players > 0 && <li className="chip-meta">{init.players.toLocaleString()} played today</li>
+          {init && init.players > 0 && (
+            <li className="chip-meta">{init.players.toLocaleString()} played today</li>
           )}
           {init && init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
         </ul>

@@ -7,12 +7,14 @@ import {
   formatPct,
   gradeOf,
   prettyDate,
+  scoreComment,
   untilNextPuzzle,
 } from '../../shared/api';
 import type { Shape } from '../../shared/geometry';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import { ChallengeSheet } from './ChallengeSheet';
+import { CommentSheet } from './CommentSheet';
 import { Mini } from './Mini';
 import { type Medal, Trophy } from './Trophy';
 
@@ -34,6 +36,8 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
   const [posting, setPosting] = useState(false);
   const [countdown, setCountdown] = useState(() => untilNextPuzzle());
   const [challenging, setChallenging] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
   const [joined, setJoined] = useState(data.joined);
   const [joining, setJoining] = useState(false);
 
@@ -44,16 +48,24 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
 
   const share = async () => {
     setPosting(true);
+    setShareError(null);
     try {
       await getJson<{ status: string }>('/api/share', {});
       setShared(true);
+      setConfirming(false);
       journey.interaction('result_shared');
-      showToast('Your result is in the comments');
+      showToast('Your score is in the results thread');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not post your comment');
+      setShareError(error instanceof Error ? error.message : 'Could not post your comment');
     } finally {
       setPosting(false);
     }
+  };
+
+  const reportProblem = () => {
+    journey.interaction('report_opened');
+    const subject = encodeURIComponent(`Halve It #${init.number}: problem report`);
+    navigateTo(`https://www.reddit.com/message/compose/?to=/r/${context.subredditName}&subject=${subject}`);
   };
 
   const join = async () => {
@@ -72,16 +84,6 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
       setJoining(false);
     }
   };
-
-  const rival = init.rival;
-  const versus =
-    rival && rival.by !== init.username
-      ? result.total < rival.total
-        ? `You beat ${rival.by} (${formatPct(rival.total)}%)`
-        : result.total > rival.total
-          ? `${rival.by} wins with ${formatPct(rival.total)}%`
-          : `Dead heat with ${rival.by}`
-      : null;
 
   const verdict =
     data.sharperThan === null
@@ -105,7 +107,7 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
           <span className="total-label">Off by</span> {formatPct(result.total)}
           <span className="total-unit">%</span>
         </h1>
-        <p className="verdict-line">{versus ?? verdict}</p>
+        <p className="verdict-line">{verdict}</p>
 
         <ol className="recap recap-static" aria-label="Your five cuts">
           {result.shares.map((s, i) => {
@@ -178,25 +180,42 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
 
       <footer className="actions dock">
         {!loggedIn && <p className="caption">Log in to Reddit to save your rank and streak.</p>}
-        {loggedIn && (
-          <div className="action-row">
-            <button className="cta" onClick={() => setChallenging(true)}>
-              Challenge a friend
+        <div className="action-row">
+          <button className="cta" onClick={() => setChallenging(true)}>
+            Challenge a friend
+          </button>
+          {loggedIn && (
+            <button className="paper-btn" disabled={shared} onClick={() => setConfirming(true)}>
+              {shared ? 'Score posted ✓' : 'Post score as comment'}
             </button>
-            <button className="paper-btn" disabled={shared || posting} onClick={() => void share()}>
-              {shared ? 'Posted ✓' : posting ? 'Posting…' : 'Post as comment'}
-            </button>
-          </div>
-        )}
+          )}
+        </div>
         {loggedIn && !joined && (
           <button className="join" disabled={joining} onClick={() => void join()}>
             <span>Get tomorrow&rsquo;s shapes in your feed</span>
             <strong>Join r/{context.subredditName}</strong>
           </button>
         )}
-        {init.live && <p className="next">New shapes in {countdown}</p>}
+        <p className="next">
+          {init.live && <>New shapes in {countdown} · </>}
+          <button className="link-btn" onClick={reportProblem}>
+            Report a problem
+          </button>
+        </p>
       </footer>
-      {challenging && <ChallengeSheet onClose={() => setChallenging(false)} />}
+      {challenging && (
+        <ChallengeSheet number={init.number} total={result.total} onClose={() => setChallenging(false)} />
+      )}
+      {confirming && init.username && (
+        <CommentSheet
+          username={init.username}
+          text={scoreComment(init.number, result)}
+          posting={posting}
+          error={shareError}
+          onPost={() => void share()}
+          onClose={() => setConfirming(false)}
+        />
+      )}
     </main>
   );
 };

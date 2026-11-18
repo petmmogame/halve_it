@@ -1,7 +1,7 @@
 /**
  * Local preview of the game's pages with made-up data, for checking visuals
  * without a Reddit playtest. Run: npx vite --config tools/preview.config.ts
- * Pick a scenario with ?state=fresh | played | rival | huge (a million-player day).
+ * Pick a scenario with ?state=fresh | played | huge (a million-player day).
  */
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -43,7 +43,7 @@ const mockApi = (): Plugin => ({
     server.middlewares.use((req, res, next) => {
       if (!req.url?.startsWith('/api/')) return next();
       const state = scenario(req.headers.referer);
-      const played = state !== 'fresh' && state !== 'rival';
+      const played = state !== 'fresh';
       const result = played ? playedResult() : null;
       const send = (body: unknown) => {
         res.setHeader('Content-Type', 'application/json');
@@ -58,7 +58,6 @@ const mockApi = (): Plugin => ({
           result,
           streak: played ? 4 : 3,
           players: 128,
-          rival: state === 'rival' ? { by: 'SanctuaryZ', total: 6.6 } : null,
         };
         return send(init);
       }

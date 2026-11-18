@@ -4,6 +4,15 @@
 
 Halve It is a daily puzzle game for Reddit. Every day there are five new shapes, the same for everyone, and you get one straight cut for each. Drag across a shape, the two halves pop apart, and you see how close you came to a perfect 50/50 split.
 
+**Who it's for:** anyone on Reddit who enjoys a quick daily puzzle. A round takes about a minute, and there's nothing to learn beyond "cut it in half". It's built for communities that want a daily game for their members to compete on together.
+
+**Key things to know:**
+
+- A new puzzle is posted automatically every day at **00:05 UTC**. There is nothing to set up.
+- Everyone gets the same shapes each day, and each player gets one attempt.
+- Posting your score as a comment and joining the community are always your choice. Nothing is posted or done on your behalf without you tapping a button and confirming.
+- Player data (results, streaks and leaderboard entries) is deleted automatically **30 days** after it was last updated.
+
 ## How to play
 
 1. Open today's **Halve It** post and tap **Start cutting**.
@@ -40,9 +49,10 @@ The difficulty of every shape is measured, so each day runs from easy to hard. H
 ## After you play
 
 - **Your result card** shows your total, your rank among today's players, the share of players you beat, your streak, the day's average and the top three (in gold, silver and bronze).
-- **Post as comment** adds your result to the post's comments, with a coloured square for each shape.
-- **Challenge a friend:** type a Redditor's username to send them your score and a link to the puzzle. When they open it, they'll see who they need to beat.
+- **Post score as comment** shows you exactly what will be posted first. When you confirm, your score is posted **from your own account** as a reply in the pinned results thread on the post, with a coloured square for each shape.
+- **Challenge a friend** gives you a link to the puzzle, with your score if you like, to copy and send to a friend however you want.
 - **Join the community** to get tomorrow's shapes in your feed.
+- **Report a problem** opens a message to the community's moderators.
 - Come back to the post at any time to see your five cuts again.
 
 ## Streaks and new puzzles
@@ -51,7 +61,15 @@ A new puzzle is posted automatically every day at **00:05 UTC**, with a countdow
 
 ## For moderators
 
-Installing Halve It posts today's puzzle in your community, and a new one follows every day. If a day's post is ever missing, choose **Halve It: post today's puzzle** from the subreddit menu (moderators only).
+**Installing:** add Halve It to your community from its app page. Installing (or updating) posts today's puzzle straight away, and a new one follows every day at 00:05 UTC. There are no settings to configure.
+
+**Each daily post** gets a pinned comment from the app, "Share your Halve It results here!", and players' score comments are posted as replies to it.
+
+**If a day's post is missing** or was deleted, choose **Halve It: post today's puzzle** from the subreddit's "…" menu. Only moderators see this option, and it never creates a duplicate.
+
+**Reports:** "Report a problem" in the game sends a message to your community's modmail.
+
+**Data:** results, streaks and leaderboard entries expire 30 days after they were last updated. When a puzzle post is deleted, what the app stored about that post is deleted too.
 
 ## Built with
 

@@ -1,144 +1,91 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
-import {
-  type ChallengeRequest,
-  type ChallengeResponse,
-  type LookupResponse,
-  isUsername,
-} from '../../shared/api';
-import { getJson } from '../lib/api';
+import { useRef, useState } from 'react';
+import { context } from '@devvit/web/client';
+import { formatPct } from '../../shared/api';
 import { journey } from '../lib/journey';
 
-type Lookup =
-  | { state: 'idle' }
-  | { state: 'checking' }
-  | { state: 'found'; name: string }
-  | { state: 'missing'; message: string };
+type ChallengeSheetProps = {
+  number: number;
+  total: number;
+  onClose: () => void;
+};
 
-const clean = (text: string): string => text.trim().replace(/^\/?u\//i, '');
+/** Link to the post the player is on, for sharing outside the game. */
+const postLink = (): string => {
+  const id = context.postId?.replace(/^t3_/, '') ?? '';
+  return `https://www.reddit.com/r/${context.subredditName}/comments/${id}/`;
+};
 
-export const ChallengeSheet = ({ onClose }: { onClose: () => void }) => {
-  const [text, setText] = useState('');
-  const [lookup, setLookup] = useState<Lookup>({ state: 'idle' });
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<ChallengeResponse[]>([]);
-  const input = useRef<HTMLInputElement>(null);
+/** Copies text, falling back to selecting it for browsers that block the clipboard. */
+const copy = async (text: string, field: HTMLInputElement | null): Promise<boolean> => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    if (!field) return false;
+    field.select();
+    return document.execCommand('copy');
+  }
+};
 
-  useEffect(() => {
-    input.current?.focus();
-  }, []);
+/** Shows the post link with a copy button, for the player to send to a friend themselves. */
+export const ChallengeSheet = ({ number, total, onClose }: ChallengeSheetProps) => {
+  const link = postLink();
+  const message = `I was off by ${formatPct(total)}% on Halve It #${number}. Can you cut closer? ${link}`;
+  const field = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState<'link' | 'message' | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  // Check the name shortly after the player stops typing.
-  useEffect(() => {
-    const name = clean(text);
-    if (!isUsername(name)) return;
-    let stale = false;
-    const timer = setTimeout(() => {
-      setLookup({ state: 'checking' });
-      getJson<LookupResponse>(`/api/user-lookup?name=${encodeURIComponent(name)}`)
-        .then((found) => {
-          if (!stale) setLookup({ state: 'found', name: found.name });
-        })
-        .catch((err: unknown) => {
-          if (!stale) {
-            setLookup({
-              state: 'missing',
-              message: err instanceof Error ? err.message : 'No Reddit user by that name',
-            });
-          }
-        });
-    }, 450);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
-  }, [text]);
-
-  const name = clean(text);
-  const valid = isUsername(name);
-  const found = valid && lookup.state === 'found' ? lookup.name : null;
-  const remaining = sent.at(-1)?.remaining;
-
-  const send = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!found || sending) return;
-    setSending(true);
-    setError(null);
-    try {
-      const body: ChallengeRequest = { to: found };
-      const done = await getJson<ChallengeResponse>('/api/challenge', body);
-      setSent((list) => [...list, done]);
-      setText('');
-      setLookup({ state: 'idle' });
-      journey.interaction('challenge_sent');
-      input.current?.focus();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send the challenge');
-    } finally {
-      setSending(false);
-    }
+  const copyText = async (what: 'link' | 'message') => {
+    const ok = await copy(what === 'link' ? link : message, field.current);
+    setCopied(ok ? what : null);
+    setFailed(!ok);
+    if (ok) journey.interaction(`challenge_${what}_copied`);
   };
-
-  let status: string | null = null;
-  if (error) status = error;
-  else if (text && !valid) status = 'Usernames are 3–20 letters, numbers, _ or -';
-  else if (valid && lookup.state === 'checking') status = 'Looking them up…';
-  else if (valid && lookup.state === 'missing') status = lookup.message;
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <form
+      <div
         className="sheet"
         role="dialog"
         aria-labelledby="challenge-title"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => void send(e)}
       >
         <header className="sheet-head">
-          <h2 id="challenge-title">Challenge a Redditor</h2>
+          <h2 id="challenge-title">Challenge a friend</h2>
           <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>
             ×
           </button>
         </header>
         <p className="caption sheet-note">
-          They get a Reddit message with your score and a link to today&rsquo;s puzzle.
+          Share this link with a friend to challenge them. Can they beat your{' '}
+          <strong>{formatPct(total)}%</strong>?
         </p>
 
-        <label className="user-field">
-          <span aria-hidden="true">u/</span>
+        <div className="link-field">
           <input
-            ref={input}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setError(null);
-            }}
-            placeholder="username"
-            aria-label="Reddit username"
-            autoCapitalize="off"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            maxLength={23}
+            ref={field}
+            value={link}
+            readOnly
+            aria-label="Link to today's puzzle"
+            onFocus={(e) => e.currentTarget.select()}
           />
-          {found && <span className="user-ok" aria-label="User found">✓</span>}
-        </label>
+          <button type="button" className="copy-btn" onClick={() => void copyText('link')}>
+            {copied === 'link' ? 'Copied ✓' : 'Copy'}
+          </button>
+        </div>
 
-        <p className={`sheet-status${error || lookup.state === 'missing' ? ' bad' : ''}`} aria-live="polite">
-          {status ?? (found ? `Found u/${found}` : ' ')}
-        </p>
-
-        <button className="cta" type="submit" disabled={!found || sending}>
-          {sending ? 'Sending…' : found ? `Send to u/${found}` : 'Send challenge'}
+        <button type="button" className="cta" onClick={() => void copyText('message')}>
+          {copied === 'message' ? 'Copied ✓' : 'Copy link with my score'}
         </button>
 
-        {sent.length > 0 && (
-          <p className="sheet-sent">
-            Sent to {sent.map((s) => `u/${s.to}`).join(', ')}
-            {remaining !== undefined && ` · ${remaining} left today`}
-          </p>
-        )}
-      </form>
+        <p className={`sheet-status${failed ? ' bad' : ''}`} aria-live="polite">
+          {failed
+            ? 'Copying was blocked. Select the link above and copy it yourself.'
+            : copied === 'message'
+              ? 'Paste it to a friend in chat, Discord or anywhere.'
+              : ' '}
+        </p>
+      </div>
     </div>
   );
 };
