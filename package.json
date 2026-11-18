@@ -8,7 +8,7 @@
   "scripts": {
     "build": "vite build",
     "deploy": "npm run test:types && npm run lint && devvit upload",
-    "dev": "devvit playtest",
+    "dev": "node tools/dev-config.mjs && devvit playtest --config devvit.dev.json",
     "launch": "npm run deploy && devvit publish",
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "login": "devvit login",

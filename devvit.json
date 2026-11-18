@@ -40,36 +40,6 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
-      },
-      {
-        "label": "Halve It: reset my result (testing)",
-        "description": "Clears your own saved result so you can replay the puzzle",
-        "location": [
-          "post",
-          "subreddit"
-        ],
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/reset-result"
-      },
-      {
-        "label": "Halve It: add 10,000 test players (testing)",
-        "description": "Fills the leaderboard with made-up players to preview a busy day",
-        "location": [
-          "post",
-          "subreddit"
-        ],
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/seed-ladder"
-      },
-      {
-        "label": "Halve It: remove test players (testing)",
-        "description": "Removes the made-up players again; real results are untouched",
-        "location": [
-          "post",
-          "subreddit"
-        ],
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/clear-ladder"
       }
     ]
   },

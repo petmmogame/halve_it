@@ -7,6 +7,14 @@ import { clearLadder, resetResult, seedLadder } from '../core/store';
 
 export const menu = new Hono();
 
+/** The only community where the moderator testing tools work. */
+const TEST_SUBREDDIT = 'halve_it_dev';
+
+const outsideTestSubreddit = (): boolean => context.subredditName?.toLowerCase() !== TEST_SUBREDDIT;
+
+const testingOnly = (c: Context) =>
+  c.json<UiResponse>({ showToast: `Testing tools only work in r/${TEST_SUBREDDIT}` }, 200);
+
 /** The puzzle date a menu click refers to: the post's own date, or today from the subreddit menu. */
 const menuDate = async (c: Context): Promise<string> => {
   const body = await c.req.json<MenuItemRequest>().catch(() => null);
@@ -28,6 +36,7 @@ menu.post('/post-create', async (c) => {
 
 /** Moderator-only testing aid: clears your own result so you can replay a puzzle. */
 menu.post('/reset-result', async (c) => {
+  if (outsideTestSubreddit()) return testingOnly(c);
   const userId = context.userId;
   const username = await reddit.getCurrentUsername();
   if (!userId || !username) {
@@ -56,6 +65,7 @@ const FAKE_PLAYERS = 10_000;
 
 /** Moderator-only testing aid: fills a day's leaderboard with made-up players. */
 menu.post('/seed-ladder', async (c) => {
+  if (outsideTestSubreddit()) return testingOnly(c);
   try {
     const date = await menuDate(c);
     const added = await seedLadder(date, FAKE_PLAYERS);
@@ -68,6 +78,7 @@ menu.post('/seed-ladder', async (c) => {
 
 /** Moderator-only testing aid: removes the made-up players again. */
 menu.post('/clear-ladder', async (c) => {
+  if (outsideTestSubreddit()) return testingOnly(c);
   try {
     const date = await menuDate(c);
     const removed = await clearLadder(date, FAKE_PLAYERS);
