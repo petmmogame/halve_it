@@ -967,6 +967,8 @@ button.recap-item[aria-selected='true'] {
 .result-card {
   position: relative;
   margin: auto 0;
+  /* Room above the heading for the report link in the corner. */
+  padding-top: 30px;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -980,6 +982,24 @@ button.recap-item[aria-selected='true'] {
     opacity: 0;
     transform: translateY(14px) scale(0.98);
   }
+}
+
+/* Small text link pinned to the result card's top-right corner. */
+.report-btn {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.report-btn:hover {
+  color: var(--text);
 }
 
 .eyebrow {
@@ -1307,35 +1327,6 @@ button.recap-item[aria-selected='true'] {
   transform: scale(0.97);
 }
 
-.comment-preview {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: rgb(4 20 17 / 0.5);
-  box-shadow: inset 0 0 0 1px var(--surface-line);
-  color: var(--text);
-  font: 600 14px/1.5 var(--sans);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.sheet .action-row {
-  max-width: none;
-}
-
-.link-btn {
-  padding: 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.link-btn:hover {
-  color: var(--text);
-}
-
 .sheet-status {
   min-height: 18px;
   font-size: 13px;
@@ -1369,6 +1360,50 @@ button.recap-item[aria-selected='true'] {
 /* ======================================================================
    Small screens and reduced motion
    ====================================================================== */
+
+/* Shorter windows (Reddit's game view on small laptops): tighten the result card so nothing is cut off. */
+@media (max-height: 620px) {
+  .results {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    gap: 8px;
+  }
+  .result-card {
+    gap: 3px;
+    padding: 26px 14px 12px;
+  }
+  .total {
+    font-size: 44px;
+  }
+  .recap-item {
+    padding: 5px 4px 4px;
+  }
+  .recap-item .mini {
+    width: 30px;
+    height: 30px;
+  }
+  .stats div {
+    padding: 5px 4px;
+  }
+  .stats dd {
+    font-size: 19px;
+  }
+  .podium li {
+    min-height: 26px;
+  }
+  .dock {
+    gap: 7px;
+  }
+  .cta,
+  .paper-btn {
+    min-height: 44px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  .join {
+    min-height: 42px;
+  }
+}
 
 @media (max-height: 560px) {
   .logo-large {

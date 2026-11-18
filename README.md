@@ -10,7 +10,7 @@ Halve It is a daily puzzle game for Reddit. Every day there are five new shapes,
 
 - A new puzzle is posted automatically every day at **00:05 UTC**. There is nothing to set up.
 - Everyone gets the same shapes each day, and each player gets one attempt.
-- Posting your score as a comment and joining the community are always your choice. Nothing is posted or done on your behalf without you tapping a button and confirming.
+- Posting your score as a comment and joining the community are always your choice. Nothing is posted or done on your behalf unless you tap the button for it.
 - Player data (results, streaks and leaderboard entries) is deleted automatically **30 days** after it was last updated.
 
 ## How to play
@@ -49,10 +49,10 @@ The difficulty of every shape is measured, so each day runs from easy to hard. H
 ## After you play
 
 - **Your result card** shows your total, your rank among today's players, the share of players you beat, your streak, the day's average and the top three (in gold, silver and bronze).
-- **Post score as comment** shows you exactly what will be posted first. When you confirm, your score is posted **from your own account** as a reply in the pinned results thread on the post, with a coloured square for each shape.
+- **Post score as comment** posts your score **from your own account** as a reply in the pinned results thread on the post, with a coloured square for each shape. It only happens when you tap the button.
 - **Challenge a friend** gives you a link to the puzzle, with your score if you like, to copy and send to a friend however you want.
 - **Join the community** to get tomorrow's shapes in your feed.
-- **Report a problem** opens a message to the community's moderators.
+- **Report a problem** (top-right of the result card) opens a message to the community's moderators.
 - Come back to the post at any time to see your five cuts again.
 
 ## Streaks and new puzzles

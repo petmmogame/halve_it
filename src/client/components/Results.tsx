@@ -7,14 +7,12 @@ import {
   formatPct,
   gradeOf,
   prettyDate,
-  scoreComment,
   untilNextPuzzle,
 } from '../../shared/api';
 import type { Shape } from '../../shared/geometry';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import { ChallengeSheet } from './ChallengeSheet';
-import { CommentSheet } from './CommentSheet';
 import { Mini } from './Mini';
 import { type Medal, Trophy } from './Trophy';
 
@@ -36,8 +34,6 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
   const [posting, setPosting] = useState(false);
   const [countdown, setCountdown] = useState(() => untilNextPuzzle());
   const [challenging, setChallenging] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [shareError, setShareError] = useState<string | null>(null);
   const [joined, setJoined] = useState(data.joined);
   const [joining, setJoining] = useState(false);
 
@@ -48,15 +44,13 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
 
   const share = async () => {
     setPosting(true);
-    setShareError(null);
     try {
       await getJson<{ status: string }>('/api/share', {});
       setShared(true);
-      setConfirming(false);
       journey.interaction('result_shared');
       showToast('Your score is in the results thread');
     } catch (error) {
-      setShareError(error instanceof Error ? error.message : 'Could not post your comment');
+      showToast(error instanceof Error ? error.message : 'Could not post your comment');
     } finally {
       setPosting(false);
     }
@@ -99,6 +93,9 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
   return (
     <main className="screen results">
       <section className="card result-card">
+        <button className="report-btn" onClick={reportProblem}>
+          Report a problem
+        </button>
         <p className="eyebrow">
           Halve It #{init.number} · {prettyDate(init.date)}
           {init.live ? '' : ' · past puzzle'}
@@ -185,8 +182,8 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
             Challenge a friend
           </button>
           {loggedIn && (
-            <button className="paper-btn" disabled={shared} onClick={() => setConfirming(true)}>
-              {shared ? 'Score posted ✓' : 'Post score as comment'}
+            <button className="paper-btn" disabled={shared || posting} onClick={() => void share()}>
+              {shared ? 'Score posted ✓' : posting ? 'Posting…' : 'Post score as comment'}
             </button>
           )}
         </div>
@@ -196,25 +193,10 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
             <strong>Join r/{context.subredditName}</strong>
           </button>
         )}
-        <p className="next">
-          {init.live && <>New shapes in {countdown} · </>}
-          <button className="link-btn" onClick={reportProblem}>
-            Report a problem
-          </button>
-        </p>
+        {init.live && <p className="next">New shapes in {countdown}</p>}
       </footer>
       {challenging && (
         <ChallengeSheet number={init.number} total={result.total} onClose={() => setChallenging(false)} />
-      )}
-      {confirming && init.username && (
-        <CommentSheet
-          username={init.username}
-          text={scoreComment(init.number, result)}
-          posting={posting}
-          error={shareError}
-          onPost={() => void share()}
-          onClose={() => setConfirming(false)}
-        />
       )}
     </main>
   );
