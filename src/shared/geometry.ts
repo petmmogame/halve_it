@@ -3,7 +3,8 @@ export type Pt = readonly [number, number];
 /** A closed outline. Holes subtract from the shape's area. */
 export type Ring = { pts: Pt[]; hole: boolean };
 
-export type Shape = { kind: string; rings: Ring[] };
+/** A puzzle shape. `name` is set for recognisable silhouettes, e.g. "Australia". */
+export type Shape = { kind: string; rings: Ring[]; name?: string };
 
 /** A cut is the segment the player dragged: [x1, y1, x2, y2] in board units (0..100). */
 export type Cut = [number, number, number, number];

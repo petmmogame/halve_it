@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FIRST_DATE, addDays, puzzleNumber } from './api';
 import { type Cut, type Shape, leftShare, shapeArea } from './geometry';
 import { SHAPES_PER_DAY, difficulty, isWellFormed, shapesForDate } from './shapes';
+import { SILHOUETTES } from './silhouettes';
 
 const DAYS = 400;
 const dates = Array.from({ length: DAYS }, (_, d) => addDays(FIRST_DATE, d + 1));
@@ -118,6 +119,30 @@ describe('daily shapes', () => {
         expect(isWellFormed(shape), `${date} ${shape.kind}`).toBe(true);
       }
     }
+  });
+
+  it('keeps shapes with holes out of the first two slots', () => {
+    for (const date of dates) {
+      const firstHole = shapesForDate(date).findIndex((s) => s.rings.some((r) => r.hole));
+      expect(firstHole === -1 || firstHole >= 2, date).toBe(true);
+    }
+  });
+
+  it('brings in the newer families regularly', () => {
+    const kinds = new Set(dates.flatMap((date) => shapesForDate(date).map((s) => s.kind)));
+    for (const kind of ['framed', 'cluster', 'silhouette']) expect(kinds.has(kind), kind).toBe(true);
+  });
+
+  it('can draw every silhouette', () => {
+    const names = new Set(
+      dates.flatMap((date) => shapesForDate(date).flatMap((s) => (s.name ? [s.name] : [])))
+    );
+    expect(names.size).toBe(SILHOUETTES.length);
+  });
+
+  it('varies the opening shape family', () => {
+    const openers = new Set(dates.map((date) => shapesForDate(date)[0]?.kind));
+    expect(openers.size).toBeGreaterThanOrEqual(3);
   });
 
   it('never repeats a shape family within a day', () => {

@@ -13,6 +13,7 @@ import {
 } from '../shared/api';
 import { type Cut, leftShare } from '../shared/geometry';
 import { SHAPES_PER_DAY, shapesForDate } from '../shared/shapes';
+import { SILHOUETTE_LABELS } from '../shared/silhouettes';
 import { Board } from './components/Board';
 import { Logo } from './components/Logo';
 import { Mini } from './components/Mini';
@@ -228,6 +229,7 @@ const Game = () => {
             {index === 0
               ? 'Leave equal area on each side. One try per shape.'
               : `Shape ${index + 1} of ${SHAPES_PER_DAY}`}
+            {shape.name && ` · It's ${SILHOUETTE_LABELS[shape.name] ?? shape.name}`}
           </p>
         </div>
       )}

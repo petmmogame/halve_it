@@ -79,21 +79,20 @@ export const buildResults = async (
   currentDate: string
 ): Promise<ResultsResponse> => {
   const board = keys.board(date);
-  const [players, sum, rank, everyone, streak, prefs] = await Promise.all([
+  const [players, sum, rank, leaders, streak, prefs] = await Promise.all([
     redis.zCard(board),
     redis.get(keys.sum(date)),
     user ? redis.zRank(board, user.name) : Promise.resolve(undefined),
-    redis.zRange(board, 0, -1, { by: 'rank' }),
+    redis.zRange(board, 0, 9, { by: 'rank' }),
     user ? getStreak(user.id, currentDate) : Promise.resolve(0),
     user ? redis.hMGet(keys.user(user.id), ['joined']) : Promise.resolve([]),
   ]);
-  const top: LeaderRow[] = everyone
-    .slice(0, 10)
-    .map((row) => ({ name: row.member, total: row.score / 10 }));
+  const top: LeaderRow[] = leaders.map((row) => ({ name: row.member, total: row.score / 10 }));
 
-  const mine = Math.round(result.total * 10);
-  const worse = everyone.filter((row) => row.score > mine).length;
-  const others = everyone.length - (rank === undefined ? 0 : 1);
+  // Everyone ranked below the player cut less cleanly. Worked out from the rank
+  // alone, so this stays one cheap lookup however many people play.
+  const others = players - 1;
+  const worse = rank === undefined ? 0 : players - rank - 1;
   return {
     result,
     rank: rank === undefined ? null : rank + 1,
@@ -101,7 +100,7 @@ export const buildResults = async (
     average: players > 0 && sum ? Math.round(Number(sum) / players) / 10 : null,
     streak,
     top,
-    sharperThan: others > 0 ? Math.round((worse / others) * 100) : null,
+    sharperThan: rank !== undefined && others > 0 ? Math.round((worse / others) * 100) : null,
     joined: prefs[0] === '1',
   };
 };
@@ -186,4 +185,47 @@ const resetChallenges = async (date: string, userId: string, username: string): 
   await Promise.all(recipients.map((to) => redis.hDel(challengeKeys.inbox(date, to), [username])));
   await redis.del(challengeKeys.sentTo(date, userId), challengeKeys.sent(date, userId));
   return recipients.length;
+};
+
+/** Made-up players for testing how the results screen copes with a big crowd. */
+const FAKE_PREFIX = 'test_cutter_';
+
+const fakeLadder = (count: number): { member: string; score: number }[] => {
+  // A fixed seed, so clearing can recompute exactly what was added.
+  let seed = 20261117;
+  const random = (): number => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: count }, (_, i) => {
+    // Totals spread like real play: most people a few points off per shape, a long tail of rough days.
+    const normal = Math.sqrt(-2 * Math.log(random() || 1e-9)) * Math.cos(2 * Math.PI * random());
+    const total = Math.min(80, Math.max(0.3, Math.exp(Math.log(9) + 0.6 * normal)));
+    return { member: `${FAKE_PREFIX}${String(i + 1).padStart(5, '0')}`, score: Math.round(total * 10) };
+  });
+};
+
+/** Testing aid: adds made-up players to a day's leaderboard. */
+export const seedLadder = async (date: string, count: number): Promise<number> => {
+  const rows = fakeLadder(count);
+  for (let i = 0; i < rows.length; i += 500) await redis.zAdd(keys.board(date), ...rows.slice(i, i + 500));
+  await redis.incrBy(keys.sum(date), rows.reduce((sum, row) => sum + row.score, 0));
+  return rows.length;
+};
+
+/** Testing aid: removes the made-up players again, leaving real results alone. */
+export const clearLadder = async (date: string, count: number): Promise<number> => {
+  const rows = fakeLadder(count);
+  let removed = 0;
+  let total = 0;
+  for (let i = 0; i < rows.length; i += 500) {
+    const batch = rows.slice(i, i + 500);
+    const scores = await Promise.all(batch.map((row) => redis.zScore(keys.board(date), row.member)));
+    const present = batch.filter((_, j) => scores[j] !== undefined);
+    if (present.length === 0) continue;
+    removed += await redis.zRem(keys.board(date), present.map((row) => row.member));
+    total += present.reduce((sum, row) => sum + row.score, 0);
+  }
+  if (total) await redis.incrBy(keys.sum(date), -total);
+  return removed;
 };

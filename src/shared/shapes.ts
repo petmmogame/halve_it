@@ -1,4 +1,5 @@
 import { type Pt, type Ring, type Shape, leftShare, ringArea, shapeArea } from './geometry';
+import { SILHOUETTES } from './silhouettes';
 
 export const SHAPES_PER_DAY = 5;
 
@@ -163,6 +164,148 @@ const pair = (rng: Rng): Ring[] => {
   ];
 };
 
+/** Centres an outline on its bounding box and scales it to span 2 units. */
+const normalise = (pts: Pt[]): Pt[] => {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const half = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2 || 1;
+  return pts.map((p): Pt => [(p[0] - cx) / half, (p[1] - cy) / half]);
+};
+
+const regular = (rng: Rng, sides: number, jitter: number): Pt[] => {
+  const spin = rng() * TAU;
+  return Array.from({ length: sides }, (_, i): Pt => {
+    const angle = spin + (i / sides) * TAU;
+    const radius = 1 - rng() * jitter;
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+  });
+};
+
+/** A rounded square or squashed circle: |x|^p + |y|^p = 1. */
+const squircle = (rng: Rng): Pt[] => {
+  const power = between(rng, 2.6, 5);
+  const aspect = between(rng, 0.72, 1);
+  return Array.from({ length: 64 }, (_, i): Pt => {
+    const t = (i / 64) * TAU;
+    const c = Math.cos(t);
+    const sn = Math.sin(t);
+    return [Math.sign(c) * Math.abs(c) ** (2 / power), Math.sign(sn) * Math.abs(sn) ** (2 / power) * aspect];
+  });
+};
+
+const holeOutline = (rng: Rng): Pt[] => {
+  switch (int(rng, 0, 4)) {
+    case 0:
+      return regular(rng, 3, 0);
+    case 1:
+      return regular(rng, 4, 0);
+    case 2:
+      return regular(rng, 5, 0);
+    case 3:
+      return regular(rng, 36, 0);
+    default: {
+      const spin = rng() * TAU;
+      return Array.from({ length: 10 }, (_, i): Pt => {
+        const angle = spin + (i / 10) * TAU;
+        const radius = i % 2 === 0 ? 1 : 0.5;
+        return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+      });
+    }
+  }
+};
+
+/**
+ * An outer shape with one or two holes, each a triangle, square, pentagon,
+ * circle or star of widely varying size and position. The quality gate
+ * rejects any whose holes break the edge or touch each other.
+ */
+const framed = (rng: Rng): Ring[] => {
+  let outer: Pt[];
+  switch (int(rng, 0, 3)) {
+    case 0:
+      outer = regular(rng, int(rng, 3, 8), 0.15);
+      break;
+    case 1:
+      outer = blob(rng, 0.5);
+      break;
+    case 2: {
+      const points = int(rng, 5, 8);
+      const inner = between(rng, 0.7, 0.82);
+      const spin = rng() * TAU;
+      outer = Array.from({ length: points * 2 }, (_, i): Pt => {
+        const angle = spin + (i / (points * 2)) * TAU;
+        const radius = i % 2 === 0 ? 1 : inner;
+        return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+      });
+      break;
+    }
+    default:
+      outer = squircle(rng);
+  }
+  const rings: Ring[] = [{ pts: outer, hole: false }];
+  const two = rng() < 0.3;
+  const dir = rng() * TAU;
+  for (let h = 0; h < (two ? 2 : 1); h++) {
+    // Single holes lean large: the quality gate trims any that leave too thin a rim.
+    const size = two ? between(rng, 0.16, 0.3) : 0.2 + rng() ** 0.6 * 0.42;
+    const dist = two ? between(rng, 0.28, 0.42) : between(rng, 0, 0.3);
+    const angle = dir + h * Math.PI;
+    rings.push({
+      hole: true,
+      pts: holeOutline(rng).map((p): Pt => [
+        Math.cos(angle) * dist + p[0] * size,
+        Math.sin(angle) * dist + p[1] * size,
+      ]),
+    });
+  }
+  return rings;
+};
+
+/** Two or three separate pieces of mixed kinds and sizes. */
+const cluster = (rng: Rng): Ring[] => {
+  const piece = (): Pt[] => {
+    switch (int(rng, 0, 2)) {
+      case 0:
+        return normalise(polygon(rng));
+      case 1:
+        return normalise(blob(rng, 0.6));
+      default:
+        return normalise(star(rng));
+    }
+  };
+  const count = rng() < 0.65 ? 2 : 3;
+  const scales = Array.from({ length: count }, () => between(rng, count === 2 ? 0.45 : 0.6, 1));
+  const gap = between(rng, 0.2, 0.45);
+  if (count === 2) {
+    const [a = 1, b = 1] = scales;
+    const shift = between(rng, -0.35, 0.35);
+    return [
+      { pts: transform(piece(), a, -(a + gap / 2), -shift), hole: false },
+      { pts: transform(piece(), b, b + gap / 2, shift), hole: false },
+    ];
+  }
+  // Three pieces sit on a triangle, just far enough apart that the largest two cannot meet.
+  const reach = (Math.max(...scales) + gap / 2) / Math.sin(Math.PI / 3);
+  const spin = rng() * TAU;
+  return scales.map((scale, i) => {
+    const angle = spin + (i / 3) * TAU;
+    return { pts: transform(piece(), scale, Math.cos(angle) * reach, Math.sin(angle) * reach), hole: false };
+  });
+};
+
+/** A recognisable outline: a heart, a house, Australia… */
+const silhouette = (rng: Rng): { rings: Ring[]; name: string } => {
+  const pick = SILHOUETTES[int(rng, 0, SILHOUETTES.length - 1)] ?? SILHOUETTES[0];
+  if (!pick) return { rings: [{ pts: regular(rng, 6, 0), hole: false }], name: 'hexagon' };
+  const flip = pick.mirror && rng() < 0.5 ? -1 : 1;
+  return {
+    rings: [{ pts: normalise(pick.pts.map((p): Pt => [p[0] * flip, p[1]])), hole: false }],
+    name: pick.name,
+  };
+};
+
 /** Rotates, then fits the shape into the middle of the 100x100 board. */
 const fit = (rings: Ring[], rotation: number): Ring[] => {
   const cos = Math.cos(rotation);
@@ -193,19 +336,42 @@ const fit = (rings: Ring[], rotation: number): Ring[] => {
   }));
 };
 
-const KINDS = ['polygon', 'ortho', 'star', 'blob', 'crescent', 'holed', 'pair'] as const;
+const KINDS = [
+  'polygon',
+  'ortho',
+  'star',
+  'blob',
+  'crescent',
+  'holed',
+  'pair',
+  'framed',
+  'cluster',
+  'silhouette',
+] as const;
 type Kind = (typeof KINDS)[number];
 
 /** Directions sampled when judging difficulty, spread evenly over a half turn. */
 const PROBE_ANGLES = 12;
 
 /**
- * How misleading a shape is to the eye: the average distance from 50/50 of
- * straight cuts through the middle of its outline, where a player naturally
- * aims. Near 0 for shapes that are symmetric about their middle; large for
- * lopsided shapes, holes and split pieces. `fit` puts that middle at (50, 50).
+ * Extra difficulty for structure the player has to reason about, on top of
+ * how misleading the outline is. A hole near the middle barely moves the
+ * "cut through the middle" error, yet judging the missing area is plainly
+ * harder; the same goes for splitting area across separate pieces.
+ */
+const HOLE_PENALTY = 5;
+const PIECE_PENALTY = 3;
+
+/**
+ * How hard a shape is to halve by eye. The main part is how misleading it is:
+ * the average distance from 50/50 of straight cuts through the middle of its
+ * outline, where a player naturally aims (`fit` puts that middle at 50, 50).
+ * Near 0 for shapes symmetric about their middle; large for lopsided ones.
+ * Holes and extra pieces then add a fixed amount each.
  */
 export const difficulty = (shape: Shape): number => {
+  const holes = shape.rings.filter((r) => r.hole).length;
+  const pieces = shape.rings.length - holes;
   let sum = 0;
   for (let i = 0; i < PROBE_ANGLES; i++) {
     const angle = (i / PROBE_ANGLES) * Math.PI;
@@ -213,7 +379,7 @@ export const difficulty = (shape: Shape): number => {
     const dy = Math.sin(angle) * 10;
     sum += Math.abs(50 - leftShare(shape, [50 - dx, 50 - dy, 50 + dx, 50 + dy]));
   }
-  return sum / PROBE_ANGLES;
+  return sum / PROBE_ANGLES + holes * HOLE_PENALTY + Math.max(0, pieces - 1) * PIECE_PENALTY;
 };
 
 const build = (kind: Kind, rng: Rng): Shape => {
@@ -241,6 +407,17 @@ const build = (kind: Kind, rng: Rng): Shape => {
     case 'pair':
       rings = pair(rng);
       break;
+    case 'framed':
+      rings = framed(rng);
+      break;
+    case 'cluster':
+      rings = cluster(rng);
+      break;
+    case 'silhouette': {
+      const made = silhouette(rng);
+      // Silhouettes only tilt a little so they stay recognisable.
+      return { kind, name: made.name, rings: fit(made.rings, between(rng, -0.3, 0.3)) };
+    }
   }
   return { kind, rings: fit(rings, rng() * TAU) };
 };
@@ -253,16 +430,24 @@ const TARGETS = [2, 4, 7, 12, 18] as const;
 
 /**
  * Families that can reach each slot's target, from measuring thousands of
- * generated shapes. Holes and stars stay near-symmetric so they open the round;
- * crescents and split pairs mislead the eye most so they close it.
+ * generated shapes. Plain solid shapes open the round; holes come no earlier
+ * than the middle; crescents and split pairs mislead the eye most so they
+ * close it.
  */
 const ELIGIBLE: readonly (readonly Kind[])[] = [
-  ['blob', 'holed', 'star', 'polygon'],
-  ['star', 'blob', 'holed', 'polygon', 'ortho'],
-  ['polygon', 'ortho', 'star', 'pair'],
-  ['polygon', 'ortho', 'pair'],
-  ['crescent', 'pair'],
+  ['blob', 'star', 'polygon', 'silhouette'],
+  ['star', 'polygon', 'ortho', 'blob', 'silhouette'],
+  ['polygon', 'ortho', 'star', 'framed', 'silhouette'],
+  ['polygon', 'ortho', 'framed', 'cluster', 'silhouette'],
+  ['crescent', 'cluster'],
 ];
+
+/**
+ * Shapes in the first two slots must score below this. Every holed shape scores
+ * at least HOLE_PENALTY, so a hole can never land before the third slot.
+ */
+const EARLY_CAP = HOLE_PENALTY;
+const EARLY_SLOTS = 2;
 
 /** Acceptable shapes considered per slot; the one nearest the target is kept. */
 const CANDIDATES = 8;
@@ -273,15 +458,50 @@ const MAX_ATTEMPTS = 60;
 const QUALITY = {
   /** Each solid piece must be at least this thick: 2·area ÷ perimeter, about a strip's width. */
   minThickness: 8,
-  /** A split pair's smaller piece must hold at least this share of the total area. */
-  minPieceShare: 0.2,
+  /**
+   * Every separate piece must hold at least this share of the total area,
+   * divided by the number of pieces: 20% each for two, about 13% for three.
+   */
+  minPieceShare: 0.4,
   /** The shape's bounding box must not be narrower than this fraction of its length. */
   minAspect: 0.45,
   /** Total area must be at least this much of the board, so nothing reads as a crumb. */
   minArea: 900,
   /** A hole must keep at least this much material between it and the outer edge. */
   minRim: 6,
+  /** Separate pieces, and separate holes, must stay at least this far apart. */
+  minGap: 4,
 };
+
+const inside = (p: Pt, ring: readonly Pt[]): boolean => {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i];
+    const b = ring[j];
+    if (!a || !b) continue;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
+  }
+  return hit;
+};
+
+/** Smallest distance from any point of one outline to the edges of another. */
+const gapBetween = (from: readonly Pt[], to: readonly Pt[]): number => {
+  let best = Infinity;
+  for (const p of from) {
+    for (let i = 0; i < to.length; i++) {
+      const a = to[i];
+      const b = to[(i + 1) % to.length];
+      if (a && b) best = Math.min(best, distanceToSegment(p, a, b));
+    }
+  }
+  return best;
+};
+
+/** True when two outlines neither overlap nor come closer than `gap`. */
+const apart = (a: readonly Pt[], b: readonly Pt[], gap: number): boolean =>
+  !a.some((p) => inside(p, b)) &&
+  !b.some((p) => inside(p, a)) &&
+  Math.min(gapBetween(a, b), gapBetween(b, a)) >= gap;
 
 const perimeter = (pts: readonly Pt[]): number =>
   pts.reduce((sum, p, i) => {
@@ -306,7 +526,7 @@ export const isWellFormed = (shape: Shape): boolean => {
   for (const ring of solids) {
     const area = ringArea(ring.pts);
     if ((2 * area) / perimeter(ring.pts) < QUALITY.minThickness) return false;
-    if (solids.length > 1 && area / total < QUALITY.minPieceShare) return false;
+    if (solids.length > 1 && area / total < QUALITY.minPieceShare / solids.length) return false;
   }
 
   const xs = shape.rings.flatMap((r) => r.pts.map((p) => p[0]));
@@ -315,15 +535,22 @@ export const isWellFormed = (shape: Shape): boolean => {
   const h = Math.max(...ys) - Math.min(...ys);
   if (Math.min(w, h) / Math.max(w, h) < QUALITY.minAspect) return false;
 
-  for (const hole of holes) {
-    for (const p of hole.pts) {
-      for (const outer of solids) {
-        for (let i = 0; i < outer.pts.length; i++) {
-          const a = outer.pts[i];
-          const b = outer.pts[(i + 1) % outer.pts.length];
-          if (a && b && distanceToSegment(p, a, b) < QUALITY.minRim) return false;
-        }
-      }
+  // Separate pieces must not overlap or nearly touch.
+  for (let i = 0; i < solids.length; i++) {
+    for (let j = i + 1; j < solids.length; j++) {
+      const a = solids[i];
+      const b = solids[j];
+      if (a && b && !apart(a.pts, b.pts, QUALITY.minGap)) return false;
+    }
+  }
+
+  for (const [i, hole] of holes.entries()) {
+    // A hole must sit wholly inside one piece, with a sturdy rim all round.
+    const host = solids.find((solid) => hole.pts.every((p) => inside(p, solid.pts)));
+    if (!host || gapBetween(hole.pts, host.pts) < QUALITY.minRim) return false;
+    // Holes must not overlap or nearly touch each other.
+    for (const other of holes.slice(i + 1)) {
+      if (!apart(hole.pts, other.pts, QUALITY.minRim)) return false;
     }
   }
   return true;
@@ -339,11 +566,12 @@ const LAST_LEGACY_DATE = '2026-11-17';
 export const shapesForDate = (date: string): Shape[] => {
   if (date <= LAST_LEGACY_DATE) return legacyShapesForDate(date);
   const rng = mulberry32(hashString(`halve-it:v2:${date}`));
-  // Families are chosen from the hardest slot down: later slots have the fewest
-  // options, so filling them first means no slot is left without a fresh family.
+  // The opener is drawn first so it varies evenly day to day. The rest are
+  // chosen from the hardest slot down: later slots have the fewest options, so
+  // filling them first means no slot is left without a fresh family.
   const used = new Set<Kind>();
   const kinds: Kind[] = [];
-  for (let slot = TARGETS.length - 1; slot >= 0; slot--) {
+  for (const slot of [0, 4, 3, 2, 1]) {
     const options = (ELIGIBLE[slot] ?? []).filter((kind) => !used.has(kind));
     const kind = options[Math.floor(rng() * options.length)] ?? 'polygon';
     used.add(kind);
@@ -356,15 +584,18 @@ export const shapesForDate = (date: string): Shape[] => {
     for (let attempt = 0; attempt < MAX_ATTEMPTS && accepted < CANDIDATES; attempt++) {
       const shape = build(kind, rng);
       if (!isWellFormed(shape)) continue;
-      accepted++;
       const score = difficulty(shape);
+      if (slot < EARLY_SLOTS && score >= EARLY_CAP) continue;
+      accepted++;
       if (!best || Math.abs(score - target) < Math.abs(best.score - target)) best = { shape, score };
     }
     // Never seen in testing, but if a family keeps failing the quality gate,
     // fall back to a blob: they are round enough to always pass.
     if (!best) {
       let shape = build('blob', rng);
-      while (!isWellFormed(shape)) shape = build('blob', rng);
+      while (!isWellFormed(shape) || (slot < EARLY_SLOTS && difficulty(shape) >= EARLY_CAP)) {
+        shape = build('blob', rng);
+      }
       best = { shape, score: difficulty(shape) };
     }
     return best;
@@ -384,3 +615,10 @@ const legacyShapesForDate = (date: string): Shape[] => {
   const kinds: Kind[] = ['polygon', angular, curvy, rng() < 0.5 ? fourth : late, finale];
   return kinds.map((kind) => build(kind, rng));
 };
+
+/** The family names, for tests and tuning. */
+export const SHAPE_KINDS: readonly string[] = KINDS;
+
+/** One shape of the given family from a fixed seed, for tests and tuning. */
+export const sampleShape = (kind: (typeof KINDS)[number], seed: number): Shape =>
+  build(kind, mulberry32(seed));

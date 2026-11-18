@@ -1,7 +1,8 @@
 /**
- * Each day's paper comes in its own colour pair, so every puzzle looks fresh
- * in the feed. All colours are light enough for dark ink text on top (at least
- * 7:1) and bright enough to stand out on the dark green cutting mat.
+ * Paper colour pairs. The game uses HOUSE_PALETTE every day; the full list is
+ * kept for switching back to a different pair per day. All colours are light
+ * enough for dark ink text on top (at least 7:1) and bright enough to stand out
+ * on the dark green cutting mat.
  */
 export type Palette = { name: string; a: string; b: string };
 
@@ -25,5 +26,11 @@ const hash = (text: string): number => {
   return h >>> 0;
 };
 
+/** The house colours, used every day: the pair from puzzle #1. */
+export const HOUSE_PALETTE: Palette = { name: 'sand & periwinkle', a: '#EFD9B4', b: '#B2C4FF' };
+
+/** Set to true to give each day its own pair from PALETTES instead. */
+const ROTATE_DAILY = false;
+
 export const paletteForDate = (date: string): Palette =>
-  PALETTES[hash(`palette:${date}`) % PALETTES.length] ?? { name: 'cream & sky', a: '#F6EEDB', b: '#9FD6EA' };
+  ROTATE_DAILY ? (PALETTES[hash(`palette:${date}`) % PALETTES.length] ?? HOUSE_PALETTE) : HOUSE_PALETTE;

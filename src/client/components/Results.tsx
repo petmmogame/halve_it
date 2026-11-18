@@ -14,12 +14,16 @@ import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import { ChallengeSheet } from './ChallengeSheet';
 import { Mini } from './Mini';
+import { type Medal, Trophy } from './Trophy';
 
 type ResultsProps = {
   init: InitResponse;
   shapes: Shape[];
   data: ResultsResponse;
 };
+
+/** Medals for the top three places, in order. */
+const MEDALS: readonly Medal[] = ['gold', 'silver', 'bronze'];
 
 /** How many leaderboard rows fit on the card without scrolling. */
 const TOP_ROWS = 3;
@@ -118,7 +122,16 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
         <dl className="stats">
           <div>
             <dt>Rank</dt>
-            <dd>{data.rank ? `${data.rank}/${data.players}` : '–'}</dd>
+            <dd>
+              {data.rank ? (
+                <>
+                  {data.rank.toLocaleString()}
+                  <small className="of">of {data.players.toLocaleString()}</small>
+                </>
+              ) : (
+                '–'
+              )}
+            </dd>
           </div>
           <div>
             <dt>Streak</dt>
@@ -135,16 +148,26 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
 
         {top.length > 0 && (
           <ol className="podium" aria-label="Sharpest today">
-            {top.map((row, i) => (
-              <li key={row.name} className={row.name === init.username ? 'me' : undefined}>
-                <span className="place">{i + 1}</span>
-                <span className="name">{row.name}</span>
-                <span className="off">{formatPct(row.total)}%</span>
-              </li>
-            ))}
+            {top.map((row, i) => {
+              const medal = MEDALS[i];
+              const mine = row.name === init.username;
+              return (
+                <li
+                  key={row.name}
+                  className={[mine ? 'me' : '', medal ? `medal medal-${medal}` : ''].join(' ').trim()}
+                >
+                  <span className="place">{i + 1}</span>
+                  <span className="name">
+                    <span className="name-text">{row.name}</span>
+                    {medal && <Trophy medal={medal} />}
+                  </span>
+                  <span className="off">{formatPct(row.total)}%</span>
+                </li>
+              );
+            })}
             {!inTop && data.rank && init.username && (
               <li className="me">
-                <span className="place">{data.rank}</span>
+                <span className="place">{data.rank.toLocaleString()}</span>
                 <span className="name">{init.username}</span>
                 <span className="off">{formatPct(result.total)}%</span>
               </li>
