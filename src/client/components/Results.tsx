@@ -12,6 +12,7 @@ import {
 import type { Shape } from '../../shared/geometry';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
+import { reportProblem } from '../lib/report';
 import { ChallengeSheet } from './ChallengeSheet';
 import { Mini } from './Mini';
 import { type Medal, Trophy } from './Trophy';
@@ -56,12 +57,6 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
     }
   };
 
-  const reportProblem = () => {
-    journey.interaction('report_opened');
-    const subject = encodeURIComponent(`Halve It #${init.number}: problem report`);
-    navigateTo(`https://www.reddit.com/message/compose/?to=/r/${context.subredditName}&subject=${subject}`);
-  };
-
   const join = async () => {
     setJoining(true);
     try {
@@ -93,7 +88,7 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
   return (
     <main className="screen results">
       <section className="card result-card">
-        <button className="report-btn" onClick={reportProblem}>
+        <button className="report-btn" onClick={() => reportProblem(init.number)}>
           Report a problem
         </button>
         <p className="eyebrow">

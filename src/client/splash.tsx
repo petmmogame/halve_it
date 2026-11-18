@@ -17,6 +17,7 @@ import { DemoBoard } from './components/DemoBoard';
 import { Logo } from './components/Logo';
 import { Mini } from './components/Mini';
 import { getJson } from './lib/api';
+import { reportProblem } from './lib/report';
 import { applyPalette } from './lib/theme';
 
 const Splash = () => {
@@ -106,6 +107,10 @@ const Splash = () => {
             ) : (
               prettyDate(init.date)
             )}
+            {' · '}
+            <button className="link-btn" onClick={() => reportProblem(init.number)}>
+              Report a problem
+            </button>
           </p>
         </footer>
       </main>
@@ -142,6 +147,9 @@ const Splash = () => {
           <svg viewBox="0 0 24 24" aria-hidden="true" className="cta-icon">
             <path d="M5 12h13M13 6l6 6-6 6" />
           </svg>
+        </button>
+        <button className="link-btn" onClick={() => reportProblem(init?.number)}>
+          Report a problem
         </button>
       </footer>
     </main>

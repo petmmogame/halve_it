@@ -52,7 +52,7 @@ The difficulty of every shape is measured, so each day runs from easy to hard. H
 - **Post score as comment** posts your score **from your own account** as a reply in the pinned results thread on the post, with a coloured square for each shape. It only happens when you tap the button.
 - **Challenge a friend** gives you a link to the puzzle, with your score if you like, to copy and send to a friend however you want.
 - **Join the community** to get tomorrow's shapes in your feed.
-- **Report a problem** (top-right of the result card) opens a message to the community's moderators.
+- **Report a problem** (on the post, and top-right of the result card) opens a message to the community's moderators.
 - Come back to the post at any time to see your five cuts again.
 
 ## Streaks and new puzzles
