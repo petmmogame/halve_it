@@ -1,9 +1,9 @@
 /**
  * The line under the score on the result card. The number is always the same
  * honest statistic; the phrase after it changes day to day and matches how
- * well the player did. Each player gets one phrase per day, so it doesn't
- * change if they reopen the post. Phrases are kept short so the line fits on
- * a phone.
+ * well the player did. The pick comes from the player, the day and their
+ * score, so it stays the same when they reopen the post but changes with a
+ * new result. Phrases are kept short so the line fits on a phone.
  */
 
 /** First player of the day: nobody to compare with yet. */

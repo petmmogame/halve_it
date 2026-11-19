@@ -75,7 +75,8 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
     }
   };
 
-  const verdict = verdictLine(data.sharperThan, `${init.date}:${init.username ?? 'guest'}`);
+  // Seeded by player, day and score: stable when reopened, different after a replay.
+  const verdict = verdictLine(data.sharperThan, `${init.date}:${init.username ?? 'guest'}:${result.total}`);
 
   const top = data.top.slice(0, TOP_ROWS);
   const inTop = top.some((row) => row.name === init.username);
