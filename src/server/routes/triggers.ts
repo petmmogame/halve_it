@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import { ensureDailyPost, today } from '../core/post';
+import type { OnPostDeleteRequest } from '@devvit/web/shared';
+import { ensureDailyPost, forgetPost, today } from '../core/post';
+import { applyRetention } from '../core/store';
 
-/** Runs on install and from the daily schedule; both just make sure today's post exists. */
+/** Makes sure today's post exists. Runs on install, on upgrade and from the daily schedule. */
 const postToday = async (c: Context) => {
   try {
     const post = await ensureDailyPost(today());
@@ -16,6 +18,20 @@ const postToday = async (c: Context) => {
 
 export const triggers = new Hono();
 triggers.post('/on-app-install', postToday);
+triggers.post('/on-app-upgrade', postToday);
+
+/** A deleted post takes everything stored about it with it. */
+triggers.post('/on-post-delete', async (c) => {
+  const event = await c.req.json<OnPostDeleteRequest>().catch(() => null);
+  if (event?.postId) await forgetPost(event.postId);
+  return c.json({ status: 'success' }, 200);
+});
 
 export const cron = new Hono();
-cron.post('/daily-post', postToday);
+cron.post('/daily-post', async (c) => {
+  // Keep every stored player record on its 30-day clock, then post the day's puzzle.
+  await applyRetention(today()).catch((error: unknown) => {
+    console.error('Retention sweep failed', error);
+  });
+  return postToday(c);
+});

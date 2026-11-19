@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react';
-import { showToast } from '@devvit/web/client';
+import { context, navigateTo, showToast } from '@devvit/web/client';
 import {
   type InitResponse,
   type ResultsResponse,
   errorOf,
   formatPct,
   gradeOf,
+  prettyDate,
+  untilNextPuzzle,
 } from '../../shared/api';
 import type { Shape } from '../../shared/geometry';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
-import { Board } from './Board';
+import { reportProblem } from '../lib/report';
+import { ChallengeSheet } from './ChallengeSheet';
+import { Mini } from './Mini';
+import { type Medal, Trophy } from './Trophy';
 
 type ResultsProps = {
   init: InitResponse;
@@ -18,22 +23,20 @@ type ResultsProps = {
   data: ResultsResponse;
 };
 
-const untilNextPuzzle = (): string => {
-  const now = new Date();
-  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 5);
-  const minutes = Math.max(1, Math.round((next - now.getTime()) / 60_000));
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-};
+/** Medals for the top three places, in order. */
+const MEDALS: readonly Medal[] = ['gold', 'silver', 'bronze'];
+
+/** How many leaderboard rows fit on the card without scrolling. */
+const TOP_ROWS = 3;
 
 export const Results = ({ init, shapes, data }: ResultsProps) => {
   const { result } = data;
-  const [tab, setTab] = useState<'cuts' | 'ranks'>('cuts');
-  const [picked, setPicked] = useState(0);
   const [shared, setShared] = useState(result.shared);
   const [posting, setPosting] = useState(false);
-  const [countdown, setCountdown] = useState(untilNextPuzzle);
+  const [countdown, setCountdown] = useState(() => untilNextPuzzle());
+  const [challenging, setChallenging] = useState(false);
+  const [joined, setJoined] = useState(data.joined);
+  const [joining, setJoining] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setCountdown(untilNextPuzzle()), 30_000);
@@ -46,7 +49,7 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
       await getJson<{ status: string }>('/api/share', {});
       setShared(true);
       journey.interaction('result_shared');
-      showToast('Your result is in the comments');
+      showToast('Your score is in the results thread');
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not post your comment');
     } finally {
@@ -54,103 +57,144 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
     }
   };
 
-  const shape = shapes[picked];
-  const others = data.crowd[picked] ?? [];
-  const inTop = data.top.some((row) => row.name === init.username);
+  const join = async () => {
+    setJoining(true);
+    try {
+      await getJson<{ joined: boolean }>('/api/join', {});
+      setJoined(true);
+      journey.interaction('subreddit_joined');
+      showToast(`Joined r/${context.subredditName}`);
+    } catch {
+      // Until Reddit grants the app permission to subscribe for players,
+      // send them to the community page, where Join is one tap.
+      journey.interaction('subreddit_visit');
+      navigateTo(`https://www.reddit.com/r/${context.subredditName}/`);
+    } finally {
+      setJoining(false);
+    }
+  };
 
-  const facts = [
-    data.rank ? `Rank ${data.rank} of ${data.players}` : null,
-    data.average !== null && data.players > 1 ? `Average ${formatPct(data.average)}%` : null,
-    data.streak > 1 ? `${data.streak}-day streak` : null,
-  ].filter((fact) => fact !== null);
+  const verdict =
+    data.sharperThan === null
+      ? 'You set the bar. Everyone today is chasing you.'
+      : data.sharperThan >= 50
+        ? `Sharper than ${data.sharperThan}% of players`
+        : `${100 - data.sharperThan}% of players cut closer. Tomorrow’s yours.`;
+
+  const top = data.top.slice(0, TOP_ROWS);
+  const inTop = top.some((row) => row.name === init.username);
+  const loggedIn = init.username !== null;
 
   return (
     <main className="screen results">
-      <header className="summary">
+      <section className="card result-card">
         <p className="eyebrow">
-          Halve It #{init.number}
+          Halve It #{init.number} · {prettyDate(init.date)}
           {init.live ? '' : ' · past puzzle'}
         </p>
         <h1 className="total">
           <span className="total-label">Off by</span> {formatPct(result.total)}
           <span className="total-unit">%</span>
         </h1>
-        {facts.length > 0 && <p className="facts">{facts.join(' · ')}</p>}
-      </header>
+        <p className="verdict-line">{verdict}</p>
 
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'cuts'} onClick={() => setTab('cuts')}>
-          Everyone&rsquo;s cuts
-        </button>
-        <button role="tab" aria-selected={tab === 'ranks'} onClick={() => {
-            setTab('ranks');
-            journey.interaction('leaderboard_opened');
-          }}>
-          Sharpest today
-        </button>
-      </div>
-
-      {tab === 'cuts' && shape && (
-        <section className="review">
-          <Board
-            shape={shape}
-            cut={result.cuts[picked]}
-            crowd={others}
-            label={`Shape ${picked + 1} with everyone's cuts`}
-          />
-          <p className="caption">
-            {others.length > 0
-              ? `Your cut in red, over ${others.length} other ${others.length === 1 ? 'player' : 'players'}`
-              : 'You got here early. Other cuts will show up as people play.'}
-          </p>
-          <div className="picker">
-            {result.shares.map((s, i) => (
-              <button
-                key={i}
-                className={`pick grade-${gradeOf(errorOf(s))}`}
-                aria-pressed={i === picked}
-                aria-label={`Shape ${i + 1}, off by ${formatPct(errorOf(s))}`}
-                onClick={() => setPicked(i)}
-              >
-                {formatPct(errorOf(s))}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {tab === 'ranks' && (
-        <section className="ranks">
-          <ol>
-            {data.top.map((row, i) => (
-              <li key={row.name} className={row.name === init.username ? 'me' : undefined}>
-                <span className="place">{i + 1}</span>
-                <span className="name">{row.name}</span>
-                <span className="off">{formatPct(row.total)}%</span>
+        <ol className="recap recap-static" aria-label="Your five cuts">
+          {result.shares.map((s, i) => {
+            const shape = shapes[i];
+            return (
+              <li key={i} className={`recap-item grade-${gradeOf(errorOf(s))}`}>
+                {shape && <Mini shape={shape} cut={result.cuts[i]} />}
+                <span className="recap-off">{formatPct(errorOf(s))}</span>
               </li>
-            ))}
+            );
+          })}
+        </ol>
+
+        <dl className="stats">
+          <div>
+            <dt>Rank</dt>
+            <dd>
+              {data.rank ? (
+                <>
+                  {data.rank.toLocaleString()}
+                  <small className="of">of {data.players.toLocaleString()}</small>
+                </>
+              ) : (
+                '–'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Streak</dt>
+            <dd>
+              {data.streak}
+              <small>{data.streak === 1 ? ' day' : ' days'}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Average</dt>
+            <dd>{data.average !== null ? `${formatPct(data.average)}%` : '–'}</dd>
+          </div>
+        </dl>
+
+        {top.length > 0 && (
+          <ol className="podium" aria-label="Sharpest today">
+            {top.map((row, i) => {
+              const medal = MEDALS[i];
+              const mine = row.name === init.username;
+              return (
+                <li
+                  key={row.name}
+                  className={[mine ? 'me' : '', medal ? `medal medal-${medal}` : ''].join(' ').trim()}
+                >
+                  <span className="place">{i + 1}</span>
+                  <span className="name">
+                    <span className="name-text">{row.name}</span>
+                    {medal && <Trophy medal={medal} />}
+                  </span>
+                  <span className="off">{formatPct(row.total)}%</span>
+                </li>
+              );
+            })}
             {!inTop && data.rank && init.username && (
-              <li className="me apart">
-                <span className="place">{data.rank}</span>
+              <li className="me">
+                <span className="place">{data.rank.toLocaleString()}</span>
                 <span className="name">{init.username}</span>
                 <span className="off">{formatPct(result.total)}%</span>
               </li>
             )}
           </ol>
-          {data.top.length === 0 && <p className="caption">No saved results yet.</p>}
-        </section>
-      )}
-
-      <footer className="actions">
-        {init.username ? (
-          <button className="primary" disabled={shared || posting} onClick={() => void share()}>
-            {shared ? 'Posted to the comments' : posting ? 'Posting…' : 'Post my result as a comment'}
-          </button>
-        ) : (
-          <p className="caption">Log in to Reddit to save your rank and streak.</p>
         )}
-        {init.live && <p className="next">New shapes in {countdown}</p>}
+      </section>
+
+      <footer className="actions dock">
+        {!loggedIn && <p className="caption">Log in to Reddit to save your rank and streak.</p>}
+        <div className="action-row">
+          <button className="cta" onClick={() => setChallenging(true)}>
+            Challenge a friend
+          </button>
+          {loggedIn && (
+            <button className="paper-btn" disabled={shared || posting} onClick={() => void share()}>
+              {shared ? 'Score posted ✓' : posting ? 'Posting…' : 'Post score as comment'}
+            </button>
+          )}
+        </div>
+        {loggedIn && !joined && (
+          <button className="join" disabled={joining} onClick={() => void join()}>
+            <span>Get tomorrow&rsquo;s shapes in your feed</span>
+            <strong>Join r/{context.subredditName}</strong>
+          </button>
+        )}
+        <p className="next">
+          {init.live && <>New shapes in {countdown} · </>}
+          <button className="link-btn" onClick={() => reportProblem(init.number)}>
+            Report a problem
+          </button>
+        </p>
       </footer>
+      {challenging && (
+        <ChallengeSheet number={init.number} total={result.total} onClose={() => setChallenging(false)} />
+      )}
     </main>
   );
 };

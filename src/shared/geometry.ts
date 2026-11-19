@@ -3,7 +3,8 @@ export type Pt = readonly [number, number];
 /** A closed outline. Holes subtract from the shape's area. */
 export type Ring = { pts: Pt[]; hole: boolean };
 
-export type Shape = { kind: string; rings: Ring[] };
+/** A puzzle shape. `name` is set for recognisable silhouettes, e.g. "Australia". */
+export type Shape = { kind: string; rings: Ring[]; name?: string };
 
 /** A cut is the segment the player dragged: [x1, y1, x2, y2] in board units (0..100). */
 export type Cut = [number, number, number, number];
@@ -53,6 +54,30 @@ export const leftShare = (shape: Shape, cut: Cut): number => {
     0
   );
   return Math.min(100, Math.max(0, (left / total) * 100));
+};
+
+/**
+ * A cut at the given angle (radians) leaving `target` percent of the shape on
+ * its left. With the default of 50, the cut splits the shape exactly in half.
+ */
+export const halvingCut = (shape: Shape, angle: number, target = 50): Cut => {
+  const ux = Math.cos(angle);
+  const uy = Math.sin(angle);
+  // Slide a line along its normal until the left side holds the target share.
+  const at = (offset: number): Cut => {
+    const cx = 50 - uy * offset;
+    const cy = 50 + ux * offset;
+    return [cx - ux * 60, cy - uy * 60, cx + ux * 60, cy + uy * 60];
+  };
+  let lo = -60;
+  let hi = 60;
+  const rising = leftShare(shape, at(hi)) > leftShare(shape, at(lo));
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (leftShare(shape, at(mid)) < target === rising) lo = mid;
+    else hi = mid;
+  }
+  return at((lo + hi) / 2);
 };
 
 export const cutLength = (cut: Cut): number =>

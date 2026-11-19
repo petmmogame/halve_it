@@ -1,20 +1,29 @@
 import './index.css';
 
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { type MouseEvent, StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
-import { type InitResponse, formatPct, prettyDate } from '../shared/api';
+import { type InitResponse, prettyDate } from '../shared/api';
 import { shapesForDate } from '../shared/shapes';
-import { Board } from './components/Board';
+import { DemoBoard } from './components/DemoBoard';
+import { Logo } from './components/Logo';
+import { Results } from './components/Results';
 import { getJson } from './lib/api';
+import { reportProblem } from './lib/report';
+import { applyPalette } from './lib/theme';
+import { readView, saveView } from './lib/viewCache';
 
 const Splash = () => {
-  const [init, setInit] = useState<InitResponse | null>(null);
+  // Start from what this post last showed on this device, so a reload draws
+  // the right screen at once rather than flashing the start screen.
+  const [init, setInit] = useState<InitResponse | null>(() => readView());
 
   useEffect(() => {
     const load = async () => {
       try {
-        setInit(await getJson<InitResponse>('/api/init'));
+        const data = await getJson<InitResponse>('/api/init');
+        setInit(data);
+        saveView(data);
       } catch (error) {
         console.error('Failed to load puzzle', error);
       }
@@ -26,38 +35,63 @@ const Splash = () => {
     return () => window.removeEventListener('focus', refresh);
   }, []);
 
-  const teaser = useMemo(() => (init ? shapesForDate(init.date)[0] : undefined), [init]);
-  const played = init?.result ?? null;
+  const date = init?.date;
+  useEffect(() => {
+    if (date) applyPalette(date);
+  }, [date]);
 
-  const meta = init
-    ? [
-        `#${init.number}`,
-        prettyDate(init.date),
-        init.players > 0 ? `${init.players} played` : null,
-        init.streak > 1 ? `${init.streak}-day streak` : null,
-      ].filter((part) => part !== null)
-    : [];
+  const shapes = useMemo(() => (date ? shapesForDate(date) : []), [date]);
+  const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
+
+  // Until we know whether this player has played, draw only the background:
+  // showing the start screen first would flash the wrong thing.
+  if (!init) return <main className="screen" aria-busy="true" />;
+
+  // Once played, the post shows the result card itself, buttons and all.
+  if (init.result && init.results) {
+    // The key changes when a fresh load changes what the card tracks itself
+    // (posted, joined), so a card drawn from the cache never stays stale.
+    const { result, joined } = init.results;
+    return (
+      <Results
+        key={`${result.total}-${result.shared}-${joined}`}
+        init={init}
+        shapes={shapes}
+        data={init.results}
+      />
+    );
+  }
+
+  const first = shapes[0];
 
   return (
     <main className="screen splash">
       <header className="masthead">
-        <h1 className="logo" aria-label="Halve It">
-          Hal<span className="logo-cut" aria-hidden="true" />ve It
-        </h1>
-        <p className="tagline">Five shapes. One straight cut each. How close to 50/50 can you get?</p>
+        <Logo />
+        <p className="tagline">
+          Can you cut this <mark>perfectly in half?</mark>
+        </p>
       </header>
 
-      {teaser ? (
-        <Board shape={teaser} hint={!played} label="Today's first shape" />
-      ) : (
-        <div className="board board-empty" />
-      )}
+      {first && <DemoBoard shape={first} label="A shape being cut into two equal halves" />}
 
       <footer className="actions">
-        <button className="primary" onClick={(e) => requestExpandedMode(e.nativeEvent, 'game')}>
-          {played ? `Off by ${formatPct(played.total)}% · see everyone's cuts` : 'Start cutting'}
+        <ul className="chips" aria-label="Today">
+          <li className="chip-meta">
+            #{init.number} · {prettyDate(init.date)}
+          </li>
+          {init.players > 0 && <li className="chip-meta">{init.players.toLocaleString()} played today</li>}
+          {init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
+        </ul>
+        <button className="cta" onClick={open}>
+          Start cutting
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="cta-icon">
+            <path d="M5 12h13M13 6l6 6-6 6" />
+          </svg>
         </button>
-        <p className="next">{meta.join(' · ')}&nbsp;</p>
+        <button className="link-btn" onClick={() => reportProblem(init.number)}>
+          Report a problem
+        </button>
       </footer>
     </main>
   );

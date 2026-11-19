@@ -1,20 +1,18 @@
 import { Hono } from 'hono';
 import { context, reddit } from '@devvit/web/server';
+import { isT1 } from '@devvit/web/shared';
 import {
   type ApiError,
   type DayResult,
-  GRADE_EMOJI,
   type InitResponse,
   type ResultsResponse,
-  errorOf,
-  formatPct,
-  gradeOf,
   puzzleNumber,
+  scoreComment,
   totalError,
 } from '../../shared/api';
 import { cutLength, isCut, leftShare } from '../../shared/geometry';
 import { SHAPES_PER_DAY, shapesForDate } from '../../shared/shapes';
-import { postDate, today } from '../core/post';
+import { forgetThread, postDate, resultsThread, today } from '../core/post';
 import {
   buildResults,
   getResult,
@@ -22,6 +20,7 @@ import {
   markShared,
   playerCount,
   saveResult,
+  setPref,
 } from '../core/store';
 
 export const api = new Hono();
@@ -68,6 +67,7 @@ api.get('/init', async (c) => {
     result,
     streak,
     players,
+    results: user && result ? await buildResults(date, result, user, now) : null,
   });
 });
 
@@ -96,6 +96,10 @@ api.get('/results', async (c) => {
   return c.json<ResultsResponse>(await buildResults(date, result, user, today()));
 });
 
+/**
+ * Posts the player's score as their own comment, replying to the post's pinned
+ * results thread. Only ever triggered by the player confirming in the game.
+ */
 api.post('/share', async (c) => {
   const date = postDate();
   const user = await currentUser();
@@ -104,15 +108,18 @@ api.post('/share', async (c) => {
   if (!user || !result || !postId) return c.json(fail('Play this puzzle first.'), 400);
   if (result.shared) return c.json({ status: 'ok' });
 
-  const squares = result.shares.map((s) => GRADE_EMOJI[gradeOf(errorOf(s))]).join('');
-  const splits = result.shares
-    .map((s) => `${formatPct(Math.max(s, 100 - s))}/${formatPct(Math.min(s, 100 - s))}`)
-    .join(' · ');
+  const text = scoreComment(puzzleNumber(date), result);
+  const reply = async (): Promise<void> => {
+    const thread = await resultsThread(postId);
+    if (!isT1(thread)) throw new Error(`Not a comment id: ${thread}`);
+    await reddit.submitComment({ id: thread, text, runAs: 'USER' });
+  };
   try {
-    await reddit.submitComment({
-      id: postId,
-      text: `Halve It #${puzzleNumber(date)}: off by ${formatPct(result.total)}% in total\n\n${squares}\n\n${splits}`,
-      runAs: 'USER',
+    await reply().catch(async (error: unknown) => {
+      // The pinned thread may have been deleted; start a fresh one and try once more.
+      console.error('Reply to results thread failed, starting a new thread', error);
+      await forgetThread(postId);
+      await reply();
     });
   } catch (error) {
     console.error('Failed to post result comment', error);
@@ -120,4 +127,18 @@ api.post('/share', async (c) => {
   }
   await markShared(date, user.id, result);
   return c.json({ status: 'ok' });
+});
+
+/** Subscribes the player to the subreddit the game lives in. */
+api.post('/join', async (c) => {
+  const user = await currentUser();
+  if (!user) return c.json(fail('Log in to join.'), 400);
+  try {
+    await reddit.subscribeToCurrentSubreddit();
+  } catch (error) {
+    console.error('Failed to subscribe', error);
+    return c.json(fail("Couldn't join right now. Try again later."), 502);
+  }
+  await setPref(user.id, 'joined', true);
+  return c.json({ joined: true });
 });

@@ -61,6 +61,21 @@ export type InitResponse = {
   result: DayResult | null;
   streak: number;
   players: number;
+  /** The full result card, included once the player has played, so one request is enough. */
+  results: ResultsResponse | null;
+};
+
+/** The score comment a player can post, shared so the preview matches exactly what is posted. */
+export const scoreComment = (number: number, result: DayResult): string => {
+  const squares = result.shares.map((s) => GRADE_EMOJI[gradeOf(errorOf(s))]).join('');
+  const splits = result.shares
+    .map((s) => `${formatPct(Math.max(s, 100 - s))}/${formatPct(Math.min(s, 100 - s))}`)
+    .join(' · ');
+  return `Halve It #${number}: off by ${formatPct(result.total)}% in total
+
+${squares}
+
+${splits}`;
 };
 
 export type LeaderRow = { name: string; total: number };
@@ -73,8 +88,19 @@ export type ResultsResponse = {
   average: number | null;
   streak: number;
   top: LeaderRow[];
-  /** Other players' cuts, per shape. */
-  crowd: Cut[][];
+  /** Share of other players this result beat, 0..100; null until someone else plays. */
+  sharperThan: number | null;
+  /** Whether the player joined the subreddit from the game. */
+  joined: boolean;
+};
+
+export const untilNextPuzzle = (now = Date.now()): string => {
+  const d = new Date(now);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 5);
+  const minutes = Math.max(1, Math.round((next - now) / 60_000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
 export type SubmitRequest = { cuts: Cut[] };

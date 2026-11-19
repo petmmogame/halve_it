@@ -1,22 +1,34 @@
 import { redis } from '@devvit/web/server';
 import {
+  FIRST_DATE,
   addDays,
   type DayResult,
   type LeaderRow,
   type ResultsResponse,
 } from '../../shared/api';
-import { type Cut, isCut } from '../../shared/geometry';
-import { SHAPES_PER_DAY } from '../../shared/shapes';
 
-/** At most this many players' cuts are kept per day for the overlay. */
-const CROWD_LIMIT = 150;
+/**
+ * Everything stored about players expires 30 days after it was last written,
+ * as the Devvit Rules recommend, so data from deleted accounts never lingers.
+ */
+export const RETENTION_SECONDS = 60 * 60 * 24 * 30;
 
 const keys = {
   results: (date: string) => `day:${date}:results`,
   board: (date: string) => `day:${date}:board`,
-  crowd: (date: string, shape: number) => `day:${date}:cuts:${shape}`,
   sum: (date: string) => `day:${date}:sum`,
   user: (userId: string) => `user:${userId}`,
+};
+
+/** Keys from features that no longer exist, still swept up by the retention job. */
+const legacyDayKeys = (date: string): string[] => [
+  ...Array.from({ length: 5 }, (_, i) => `day:${date}:cuts:${i}`),
+];
+
+const dayKeys = (date: string): string[] => [keys.results(date), keys.board(date), keys.sum(date)];
+
+const keep = async (...names: string[]): Promise<void> => {
+  await Promise.all(names.map((name) => redis.expire(name, RETENTION_SECONDS)));
 };
 
 export const getResult = async (date: string, userId: string): Promise<DayResult | null> => {
@@ -30,11 +42,8 @@ export const getResult = async (date: string, userId: string): Promise<DayResult
   }
 };
 
-const putResult = (date: string, userId: string, result: DayResult): Promise<number> =>
-  redis.hSet(keys.results(date), { [userId]: JSON.stringify(result) });
-
 export const markShared = async (date: string, userId: string, result: DayResult): Promise<void> => {
-  await putResult(date, userId, { ...result, shared: true });
+  await redis.hSet(keys.results(date), { [userId]: JSON.stringify({ ...result, shared: true }) });
 };
 
 export const playerCount = (date: string): Promise<number> => redis.zCard(keys.board(date));
@@ -46,15 +55,14 @@ export const getStreak = async (userId: string, currentDate: string): Promise<nu
   return last >= addDays(currentDate, -1) ? Number(streak) || 0 : 0;
 };
 
-const bumpStreak = async (userId: string, date: string): Promise<number> => {
+const bumpStreak = async (userId: string, date: string): Promise<void> => {
   const [last, streak] = await redis.hMGet(keys.user(userId), ['last', 'streak']);
-  if (last === date) return Number(streak) || 1;
+  if (last === date) return;
   // Catching up on an older post must not rewind the streak.
-  if (last && last > date) return 0;
+  if (last && last > date) return;
   const next = last === addDays(date, -1) ? (Number(streak) || 0) + 1 : 1;
   await redis.hSet(keys.user(userId), { last: date, streak: String(next) });
   await redis.hIncrBy(keys.user(userId), 'games', 1);
-  return next;
 };
 
 export const saveResult = async (
@@ -68,35 +76,12 @@ export const saveResult = async (
   const fresh = await redis.hSetNX(keys.results(date), userId, JSON.stringify(result));
   if (!fresh) return;
 
-  await redis.zAdd(keys.board(date), {
-    member: username,
-    score: Math.round(result.total * 10),
-  });
+  await redis.zAdd(keys.board(date), { member: username, score: Math.round(result.total * 10) });
   await redis.incrBy(keys.sum(date), Math.round(result.total * 10));
-
-  if ((await playerCount(date)) <= CROWD_LIMIT) {
-    await Promise.all(
-      result.cuts.map((cut, i) =>
-        redis.hSet(keys.crowd(date, i), { [username]: cut.map((n) => n.toFixed(1)).join(',') })
-      )
-    );
-  }
   if (live) await bumpStreak(userId, date);
+  // Playing refreshes the 30-day clock on the player's streak and on the day.
+  await keep(...dayKeys(date), keys.user(userId));
 };
-
-const readCrowd = async (date: string, except: string | null): Promise<Cut[][]> =>
-  Promise.all(
-    Array.from({ length: SHAPES_PER_DAY }, async (_, i) => {
-      const all = await redis.hGetAll(keys.crowd(date, i));
-      const cuts: Cut[] = [];
-      for (const [name, raw] of Object.entries(all)) {
-        if (name === except) continue;
-        const cut = raw.split(',').map(Number);
-        if (isCut(cut)) cuts.push(cut);
-      }
-      return cuts;
-    })
-  );
 
 export const buildResults = async (
   date: string,
@@ -105,15 +90,20 @@ export const buildResults = async (
   currentDate: string
 ): Promise<ResultsResponse> => {
   const board = keys.board(date);
-  const [players, sum, rank, topRows, crowd, streak] = await Promise.all([
+  const [players, sum, rank, leaders, streak, prefs] = await Promise.all([
     redis.zCard(board),
     redis.get(keys.sum(date)),
     user ? redis.zRank(board, user.name) : Promise.resolve(undefined),
     redis.zRange(board, 0, 9, { by: 'rank' }),
-    readCrowd(date, user?.name ?? null),
     user ? getStreak(user.id, currentDate) : Promise.resolve(0),
+    user ? redis.hMGet(keys.user(user.id), ['joined']) : Promise.resolve([]),
   ]);
-  const top: LeaderRow[] = topRows.map((row) => ({ name: row.member, total: row.score / 10 }));
+  const top: LeaderRow[] = leaders.map((row) => ({ name: row.member, total: row.score / 10 }));
+
+  // Everyone ranked below the player cut less cleanly. Worked out from the rank
+  // alone, so this stays one cheap lookup however many people play.
+  const others = players - 1;
+  const worse = rank === undefined ? 0 : players - rank - 1;
   return {
     result,
     rank: rank === undefined ? null : rank + 1,
@@ -121,8 +111,26 @@ export const buildResults = async (
     average: players > 0 && sum ? Math.round(Number(sum) / players) / 10 : null,
     streak,
     top,
-    crowd,
+    sharperThan: rank !== undefined && others > 0 ? Math.round((worse / others) * 100) : null,
+    joined: prefs[0] === '1',
   };
+};
+
+export const setPref = async (userId: string, pref: 'joined', on: boolean): Promise<void> => {
+  if (on) await redis.hSet(keys.user(userId), { [pref]: '1' });
+  else await redis.hDel(keys.user(userId), [pref]);
+  await keep(keys.user(userId));
+};
+
+/**
+ * Daily sweep: makes sure every stored day, and every player who played on it,
+ * is on the 30-day clock. Catches data written before expiry was in place.
+ */
+export const applyRetention = async (today: string): Promise<void> => {
+  for (let date = FIRST_DATE; date <= today; date = addDays(date, 1)) {
+    const players = await redis.hKeys(keys.results(date));
+    await keep(...dayKeys(date), ...legacyDayKeys(date), ...players.map((id) => keys.user(id)));
+  }
 };
 
 /** Testing aid: forgets a player's result for a date so they can play it again. */
@@ -133,9 +141,6 @@ export const resetResult = async (date: string, userId: string, username: string
   await redis.hDel(keys.results(date), [userId]);
   await redis.zRem(keys.board(date), [username]);
   await redis.incrBy(keys.sum(date), -Math.round(result.total * 10));
-  await Promise.all(
-    Array.from({ length: SHAPES_PER_DAY }, (_, i) => redis.hDel(keys.crowd(date, i), [username]))
-  );
 
   // Undo the streak step this result earned, so replaying doesn't inflate it.
   const [last, streak] = await redis.hMGet(keys.user(userId), ['last', 'streak']);
@@ -149,4 +154,48 @@ export const resetResult = async (date: string, userId: string, username: string
     await redis.hIncrBy(keys.user(userId), 'games', -1);
   }
   return true;
+};
+
+/** Made-up players for testing how the results screen copes with a big crowd. */
+const FAKE_PREFIX = 'test_cutter_';
+
+const fakeLadder = (count: number): { member: string; score: number }[] => {
+  // A fixed seed, so clearing can recompute exactly what was added.
+  let seed = 20261117;
+  const random = (): number => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: count }, (_, i) => {
+    // Totals spread like real play: most people a few points off per shape, a long tail of rough days.
+    const normal = Math.sqrt(-2 * Math.log(random() || 1e-9)) * Math.cos(2 * Math.PI * random());
+    const total = Math.min(80, Math.max(0.3, Math.exp(Math.log(9) + 0.6 * normal)));
+    return { member: `${FAKE_PREFIX}${String(i + 1).padStart(5, '0')}`, score: Math.round(total * 10) };
+  });
+};
+
+/** Testing aid: adds made-up players to a day's leaderboard. */
+export const seedLadder = async (date: string, count: number): Promise<number> => {
+  const rows = fakeLadder(count);
+  for (let i = 0; i < rows.length; i += 500) await redis.zAdd(keys.board(date), ...rows.slice(i, i + 500));
+  await redis.incrBy(keys.sum(date), rows.reduce((sum, row) => sum + row.score, 0));
+  await keep(...dayKeys(date));
+  return rows.length;
+};
+
+/** Testing aid: removes the made-up players again, leaving real results alone. */
+export const clearLadder = async (date: string, count: number): Promise<number> => {
+  const rows = fakeLadder(count);
+  let removed = 0;
+  let total = 0;
+  for (let i = 0; i < rows.length; i += 500) {
+    const batch = rows.slice(i, i + 500);
+    const scores = await Promise.all(batch.map((row) => redis.zScore(keys.board(date), row.member)));
+    const present = batch.filter((_, j) => scores[j] !== undefined);
+    if (present.length === 0) continue;
+    removed += await redis.zRem(keys.board(date), present.map((row) => row.member));
+    total += present.reduce((sum, row) => sum + row.score, 0);
+  }
+  if (total) await redis.incrBy(keys.sum(date), -total);
+  return removed;
 };
