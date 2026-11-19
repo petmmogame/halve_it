@@ -13,6 +13,7 @@ import type { Shape } from '../../shared/geometry';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import { reportProblem } from '../lib/report';
+import { verdictLine } from '../lib/verdict';
 import { ChallengeSheet } from './ChallengeSheet';
 import { Mini } from './Mini';
 import { type Medal, Trophy } from './Trophy';
@@ -74,12 +75,7 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
     }
   };
 
-  const verdict =
-    data.sharperThan === null
-      ? 'You set the bar. Everyone today is chasing you.'
-      : data.sharperThan >= 50
-        ? `Sharper than ${data.sharperThan}% of players`
-        : `${100 - data.sharperThan}% of players cut closer. Tomorrow’s yours.`;
+  const verdict = verdictLine(data.sharperThan, `${init.date}:${init.username ?? 'guest'}`);
 
   const top = data.top.slice(0, TOP_ROWS);
   const inTop = top.some((row) => row.name === init.username);
