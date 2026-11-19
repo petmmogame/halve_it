@@ -666,12 +666,6 @@ button:focus-visible {
   font-weight: 700;
 }
 
-.chip-meta.hot {
-  background: var(--blade);
-  box-shadow: none;
-  color: var(--ink);
-}
-
 .next {
   color: var(--muted);
   font-size: 12px;
@@ -1190,16 +1184,6 @@ button:focus-visible {
   opacity: 0.7;
 }
 
-.versus {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--blade);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 800;
-}
-
 /* ======================================================================
    Challenge sheet
    ====================================================================== */
@@ -1306,12 +1290,6 @@ button:focus-visible {
 
 .sheet-status.bad {
   color: var(--rough);
-}
-
-.sheet-sent {
-  font-size: 13px;
-  color: var(--muted);
-  text-align: center;
 }
 
 @keyframes fade-in {

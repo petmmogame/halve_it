@@ -62,7 +62,6 @@ const bumpStreak = async (userId: string, date: string): Promise<void> => {
   if (last && last > date) return;
   const next = last === addDays(date, -1) ? (Number(streak) || 0) + 1 : 1;
   await redis.hSet(keys.user(userId), { last: date, streak: String(next) });
-  await redis.hIncrBy(keys.user(userId), 'games', 1);
 };
 
 export const saveResult = async (
@@ -116,18 +115,23 @@ export const buildResults = async (
   };
 };
 
-export const setPref = async (userId: string, pref: 'joined', on: boolean): Promise<void> => {
-  if (on) await redis.hSet(keys.user(userId), { [pref]: '1' });
-  else await redis.hDel(keys.user(userId), [pref]);
+export const markJoined = async (userId: string): Promise<void> => {
+  await redis.hSet(keys.user(userId), { joined: '1' });
   await keep(keys.user(userId));
 };
 
+/** Days back the daily sweep looks: one more than the retention period. */
+const SWEEP_DAYS = 31;
+
 /**
- * Daily sweep: makes sure every stored day, and every player who played on it,
- * is on the 30-day clock. Catches data written before expiry was in place.
+ * Daily sweep: makes sure every recently stored day, and every player who
+ * played on it, is on the 30-day clock. Catches data written before expiry
+ * was in place. Anything older has already expired, so the sweep stays the
+ * same size however long the game runs.
  */
 export const applyRetention = async (today: string): Promise<void> => {
-  for (let date = FIRST_DATE; date <= today; date = addDays(date, 1)) {
+  const from = addDays(today, -SWEEP_DAYS);
+  for (let date = from < FIRST_DATE ? FIRST_DATE : from; date <= today; date = addDays(date, 1)) {
     const players = await redis.hKeys(keys.results(date));
     await keep(...dayKeys(date), ...legacyDayKeys(date), ...players.map((id) => keys.user(id)));
   }
@@ -151,7 +155,6 @@ export const resetResult = async (date: string, userId: string, username: string
     } else {
       await redis.hDel(keys.user(userId), ['last', 'streak']);
     }
-    await redis.hIncrBy(keys.user(userId), 'games', -1);
   }
   return true;
 };

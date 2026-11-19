@@ -79,7 +79,7 @@ const mockApi = (): Plugin => ({
         };
         return send(init);
       }
-      if (req.url.startsWith('/api/results') || req.url.startsWith('/api/submit')) {
+      if (req.url.startsWith('/api/submit')) {
         return send(resultsFor(result ?? playedResult()));
       }
       return send({ status: 'ok' });

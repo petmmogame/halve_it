@@ -17,10 +17,10 @@ import {
   buildResults,
   getResult,
   getStreak,
+  markJoined,
   markShared,
   playerCount,
   saveResult,
-  setPref,
 } from '../core/store';
 
 export const api = new Hono();
@@ -88,17 +88,9 @@ api.post('/submit', async (c) => {
   return c.json<ResultsResponse>(await buildResults(date, saved, user, now));
 });
 
-api.get('/results', async (c) => {
-  const date = postDate();
-  const user = await currentUser();
-  const result = user ? await getResult(date, user.id) : null;
-  if (!user || !result) return c.json(fail('Play this puzzle first.'), 404);
-  return c.json<ResultsResponse>(await buildResults(date, result, user, today()));
-});
-
 /**
  * Posts the player's score as their own comment, replying to the post's pinned
- * results thread. Only ever triggered by the player confirming in the game.
+ * results thread. Only ever triggered by the player tapping the button in the game.
  */
 api.post('/share', async (c) => {
   const date = postDate();
@@ -139,6 +131,6 @@ api.post('/join', async (c) => {
     console.error('Failed to subscribe', error);
     return c.json(fail("Couldn't join right now. Try again later."), 502);
   }
-  await setPref(user.id, 'joined', true);
+  await markJoined(user.id);
   return c.json({ joined: true });
 });

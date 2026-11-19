@@ -65,7 +65,7 @@ export type InitResponse = {
   results: ResultsResponse | null;
 };
 
-/** The score comment a player can post, shared so the preview matches exactly what is posted. */
+/** The score comment a player can post, posted from their account into the results thread. */
 export const scoreComment = (number: number, result: DayResult): string => {
   const squares = result.shares.map((s) => GRADE_EMOJI[gradeOf(errorOf(s))]).join('');
   const splits = result.shares
