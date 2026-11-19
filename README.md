@@ -53,7 +53,7 @@ The difficulty of every shape is measured, so each day runs from easy to hard. H
 - **Challenge a friend** gives you a link to the puzzle, with your score if you like, to copy and send to a friend however you want.
 - **Join the community** to get tomorrow's shapes in your feed.
 - **Report a problem** (on the post, and next to the countdown on the result screen) opens a message to the community's moderators.
-- Come back to the post at any time to see your five cuts again.
+- The post itself shows your result card once you've played, so the buttons are right there in the feed.
 
 ## Streaks and new puzzles
 
