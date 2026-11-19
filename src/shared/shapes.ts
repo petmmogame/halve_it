@@ -1,5 +1,5 @@
 import { type Pt, type Ring, type Shape, leftShare, ringArea, shapeArea } from './geometry';
-import { SILHOUETTES } from './silhouettes';
+import { CLASSIC_SILHOUETTES, SILHOUETTES } from './silhouettes';
 
 export const SHAPES_PER_DAY = 5;
 
@@ -221,7 +221,7 @@ const holeOutline = (rng: Rng): Pt[] => {
  * circle or star of widely varying size and position. The quality gate
  * rejects any whose holes break the edge or touch each other.
  */
-const framed = (rng: Rng): Ring[] => {
+const framed = (rng: Rng, forceTwo = false): Ring[] => {
   let outer: Pt[];
   switch (int(rng, 0, 3)) {
     case 0:
@@ -245,7 +245,8 @@ const framed = (rng: Rng): Ring[] => {
       outer = squircle(rng);
   }
   const rings: Ring[] = [{ pts: outer, hole: false }];
-  const two = rng() < 0.3;
+  // Draw the random number either way, so puzzles made before forceTwo existed don't change.
+  const two = rng() < 0.3 || forceTwo;
   const dir = rng() * TAU;
   for (let h = 0; h < (two ? 2 : 1); h++) {
     // Single holes lean large: the quality gate trims any that leave too thin a rim.
@@ -297,13 +298,59 @@ const cluster = (rng: Rng): Ring[] => {
 
 /** A recognisable outline: a heart, a house, Australia… */
 const silhouette = (rng: Rng): { rings: Ring[]; name: string } => {
-  const pick = SILHOUETTES[int(rng, 0, SILHOUETTES.length - 1)] ?? SILHOUETTES[0];
+  const pick = CLASSIC_SILHOUETTES[int(rng, 0, CLASSIC_SILHOUETTES.length - 1)] ?? CLASSIC_SILHOUETTES[0];
   if (!pick) return { rings: [{ pts: regular(rng, 6, 0), hole: false }], name: 'hexagon' };
   const flip = pick.mirror && rng() < 0.5 ? -1 : 1;
   return {
     rings: [{ pts: normalise(pick.pts.map((p): Pt => [p[0] * flip, p[1]])), hole: false }],
     name: pick.name,
   };
+};
+
+/** A bar with three or four chunky teeth of uneven length hanging from it. */
+const comb = (rng: Rng): Ring[] => {
+  const teeth = int(rng, 3, 4);
+  const top = -0.55;
+  const spine = top + between(rng, 0.3, 0.42);
+  const widths = Array.from({ length: teeth }, () => between(rng, 0.3, 0.46));
+  const gaps = Array.from({ length: teeth - 1 }, () => between(rng, 0.16, 0.3));
+  const span = widths.reduce((a, b) => a + b, 0) + gaps.reduce((a, b) => a + b, 0);
+  const pts: Pt[] = [
+    [-span / 2, top],
+    [span / 2, top],
+  ];
+  // Walk the underside from right to left, dropping down each tooth.
+  let x = span / 2;
+  for (let i = teeth - 1; i >= 0; i--) {
+    const width = widths[i] ?? 0.3;
+    const length = spine + between(rng, 0.45, 1.15);
+    pts.push([x, length], [x - width, length]);
+    x -= width;
+    if (i > 0) {
+      pts.push([x, spine]);
+      x -= gaps[i - 1] ?? 0.2;
+      pts.push([x, spine]);
+    }
+  }
+  return [{ pts, hole: false }];
+};
+
+/** A thick band curling about one and a quarter turns. */
+const spiral = (rng: Rng): Ring[] => {
+  const turns = between(rng, 1.05, 1.35) * TAU;
+  const start = between(rng, 0.35, 0.5);
+  const growth = between(rng, 0.11, 0.15);
+  const band = between(rng, 0.38, 0.48);
+  const steps = 90;
+  const outer: Pt[] = [];
+  const inner: Pt[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * turns;
+    const r = start + growth * t;
+    outer.push([Math.cos(t) * (r + band / 2), Math.sin(t) * (r + band / 2)]);
+    inner.push([Math.cos(t) * (r - band / 2), Math.sin(t) * (r - band / 2)]);
+  }
+  return [{ pts: [...outer, ...inner.reverse()], hole: false }];
 };
 
 /** Rotates, then fits the shape into the middle of the 100x100 board. */
@@ -347,6 +394,9 @@ const KINDS = [
   'framed',
   'cluster',
   'silhouette',
+  'comb',
+  'spiral',
+  'framed2',
 ] as const;
 type Kind = (typeof KINDS)[number];
 
@@ -381,6 +431,44 @@ export const difficulty = (shape: Shape): number => {
   }
   return sum / PROBE_ANGLES + holes * HOLE_PENALTY + Math.max(0, pieces - 1) * PIECE_PENALTY;
 };
+
+/** Area of the convex hull of an outline (monotone chain). */
+const hullArea = (pts: readonly Pt[]): number => {
+  const sorted = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list: Pt[]): Pt[] => {
+    const out: Pt[] = [];
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2] as Pt, out[out.length - 1] as Pt, p) <= 0) out.pop();
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return ringArea([...half(sorted), ...half([...sorted].reverse())]);
+};
+
+/** How much a shape curls in on itself, 0 for convex and towards 1 for very hooked outlines. */
+const concavity = (shape: Shape): number => {
+  const solids = shape.rings.filter((r) => !r.hole);
+  const total = solids.reduce((sum, r) => sum + ringArea(r.pts), 0);
+  if (total <= 0) return 0;
+  // Each piece weighted by its share of the area; holes are scored separately.
+  return solids.reduce((sum, r) => {
+    const area = ringArea(r.pts);
+    return sum + (area / total) * (1 - area / (hullArea(r.pts) || area));
+  }, 0);
+};
+
+/** Points of difficulty a fully concave shape would add. */
+const CONCAVITY_WEIGHT = 14;
+
+/**
+ * Difficulty for puzzles from 2026-11-20 on: the original measure plus a
+ * penalty for concave outlines (spirals, combs, crescents, hooked
+ * silhouettes), whose area is much harder to judge by eye than a middle cut
+ * suggests. Puzzles before then keep the original measure.
+ */
+export const difficultyV3 = (shape: Shape): number => difficulty(shape) + CONCAVITY_WEIGHT * concavity(shape);
 
 const build = (kind: Kind, rng: Rng): Shape => {
   const solid = (pts: Pt[]): Ring[] => [{ pts, hole: false }];
@@ -418,6 +506,15 @@ const build = (kind: Kind, rng: Rng): Shape => {
       // Silhouettes only tilt a little so they stay recognisable.
       return { kind, name: made.name, rings: fit(made.rings, between(rng, -0.3, 0.3)) };
     }
+    case 'comb':
+      rings = comb(rng);
+      break;
+    case 'spiral':
+      rings = spiral(rng);
+      break;
+    case 'framed2':
+      rings = framed(rng, true);
+      break;
   }
   return { kind, rings: fit(rings, rng() * TAU) };
 };
@@ -558,6 +655,8 @@ export const isWellFormed = (shape: Shape): boolean => {
 
 /** Puzzles up to this date were already played with the original generator. */
 const LAST_LEGACY_DATE = '2026-11-17';
+/** Puzzles up to this date were played with the second generator (v2). */
+const LAST_V2_DATE = '2026-11-19';
 
 /**
  * The five shapes for a date (YYYY-MM-DD). Same for every player. Each slot
@@ -565,6 +664,16 @@ const LAST_LEGACY_DATE = '2026-11-17';
  */
 export const shapesForDate = (date: string): Shape[] => {
   if (date <= LAST_LEGACY_DATE) return legacyShapesForDate(date);
+  if (date <= LAST_V2_DATE) return v2ShapesForDate(date);
+  return v3ShapesForDate(date);
+};
+
+/** The difficulty measure a given day's puzzle was built with. */
+export const difficultyForDate = (date: string, shape: Shape): number =>
+  date <= LAST_V2_DATE ? difficulty(shape) : difficultyV3(shape);
+
+/** The second generator, kept so the puzzles of 2026-11-18 and 19 stay the same. */
+const v2ShapesForDate = (date: string): Shape[] => {
   const rng = mulberry32(hashString(`halve-it:v2:${date}`));
   // The opener is drawn first so it varies evenly day to day. The rest are
   // chosen from the hardest slot down: later slots have the fewest options, so
@@ -622,3 +731,180 @@ export const SHAPE_KINDS: readonly string[] = KINDS;
 /** One shape of the given family from a fixed seed, for tests and tuning. */
 export const sampleShape = (kind: (typeof KINDS)[number], seed: number): Shape =>
   build(kind, mulberry32(seed));
+
+/* ------------------------------------------------------------------ */
+/* Third generator (from 2026-11-20)                                   */
+/* ------------------------------------------------------------------ */
+
+/** Difficulty targets for each slot, in the units of difficultyV3. */
+const TARGETS_V3 = [2.5, 6, 9, 13, 20] as const;
+
+/** Families that can fill each middle slot; the opener and finale come from bags. */
+const ELIGIBLE_V3: readonly (readonly Kind[])[] = [
+  ['blob', 'polygon'],
+  ['polygon', 'star', 'comb', 'spiral'],
+  ['star', 'comb', 'spiral', 'framed', 'polygon', 'cluster', 'ortho'],
+  ['ortho', 'cluster', 'framed2', 'framed', 'star', 'comb', 'polygon'],
+  ['crescent', 'cluster', 'framed2', 'ortho'],
+];
+
+/** Openers rotate through these, never the same two days running. */
+const OPENER_BAG: readonly Kind[] = ['blob', 'polygon'];
+/** The final, hardest shape rotates through these, never the same two days running. */
+const FINALE_BAG: readonly Kind[] = ['crescent', 'cluster', 'framed2', 'ortho'];
+
+/** framed and framed2 count as one family for "no repeats within a day". */
+const familyOf = (kind: Kind): string => (kind === 'framed2' ? 'framed' : kind);
+
+const FIRST_PUZZLE = '2026-11-17';
+const DAY_MS = 86_400_000;
+const dayIndex = (date: string): number =>
+  Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${FIRST_PUZZLE}T00:00:00Z`)) / DAY_MS);
+
+const shuffled = <T>(items: readonly T[], seed: string): T[] => {
+  const rng = mulberry32(hashString(seed));
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const a = out[i] as T;
+    out[i] = out[j] as T;
+    out[j] = a;
+  }
+  return out;
+};
+
+/**
+ * A "shuffle bag": every item comes up once, in shuffled order, before any
+ * repeats. Across the boundary between bags, nothing from the last third of
+ * one bag may appear in the first third of the next, so an item never returns
+ * within about a third of a cycle (and never two days running). Worked out
+ * from the day alone, so nothing is stored; bags are remembered once built.
+ */
+const bagCache = new Map<string, unknown[][]>();
+
+const bagOrder = <T>(items: readonly T[], salt: string, block: number): T[] => {
+  const key = `${salt}:${items.length}`;
+  const built = (bagCache.get(key) ?? []) as T[][];
+  const spacing = Math.max(1, Math.floor(items.length / 3));
+  for (let b = built.length; b <= block; b++) {
+    const order = shuffled(items, `${salt}:${b}`);
+    const previous = built[b - 1];
+    if (!previous) {
+      built.push(order);
+      continue;
+    }
+    const tail = new Set(previous.slice(-spacing));
+    const fresh = order.filter((item) => !tail.has(item));
+    const recent = order.filter((item) => tail.has(item));
+    built.push([...fresh.slice(0, spacing), ...recent, ...fresh.slice(spacing)]);
+  }
+  bagCache.set(key, built);
+  return built[block] ?? [...items];
+};
+
+const bagPick = <T>(items: readonly T[], salt: string, index: number): T => {
+  const block = Math.floor(index / items.length);
+  return bagOrder(items, salt, block)[index % items.length] ?? (items[0] as T);
+};
+
+/** One named silhouette, tilted slightly and maybe mirrored. */
+const buildSilhouette = (name: string, rng: Rng): Shape => {
+  const pick = SILHOUETTES.find((s) => s.name === name) ?? SILHOUETTES[0];
+  const flip = pick?.mirror && rng() < 0.5 ? -1 : 1;
+  const pts = normalise((pick?.pts ?? []).map((p): Pt => [p[0] * flip, p[1]]));
+  return {
+    kind: 'silhouette',
+    name: pick?.name ?? name,
+    rings: fit([{ pts, hole: false }], between(rng, -0.3, 0.3)),
+  };
+};
+
+type Candidate = { shape: Shape; score: number };
+
+/**
+ * The third generator. Each day has exactly one silhouette, dealt from a
+ * shuffle bag of every outline so none repeats until all have appeared; it
+ * takes the slot that suits its difficulty. The opener and the final shape
+ * come from their own bags, so neither repeats yesterday's. Every other shape
+ * must score between the opener and the finale, keeping the round in order.
+ */
+const v3ShapesForDate = (date: string): Shape[] => {
+  const index = dayIndex(date);
+  const rng = mulberry32(hashString(`halve-it:v3:${date}`));
+  const slots = TARGETS_V3.length;
+
+  // The silhouette first: its difficulty decides which slot it fills.
+  const silName = bagPick(
+    SILHOUETTES.map((s) => s.name),
+    'silhouette',
+    index
+  );
+  const silCandidates: Candidate[] = [];
+  for (let i = 0; i < CANDIDATES; i++) {
+    const shape = buildSilhouette(silName, rng);
+    if (isWellFormed(shape)) silCandidates.push({ shape, score: difficultyV3(shape) });
+  }
+  const byScore = [...silCandidates].sort((a, b) => a.score - b.score);
+  const typical = byScore[Math.floor(byScore.length / 2)]?.score ?? TARGETS_V3[2];
+  let silSlot = 0;
+  TARGETS_V3.forEach((target, slot) => {
+    if (Math.abs(typical - target) < Math.abs(typical - (TARGETS_V3[silSlot] ?? 0))) silSlot = slot;
+  });
+
+  // Families for every slot.
+  const kinds: (Kind | null)[] = Array.from({ length: slots }, () => null);
+  kinds[silSlot] = 'silhouette';
+  if (silSlot !== slots - 1) kinds[slots - 1] = bagPick(FINALE_BAG, 'finale', index);
+  if (silSlot !== 0) kinds[0] = bagPick(OPENER_BAG, 'opener', index);
+  const used = new Set(kinds.filter((k): k is Kind => k !== null).map(familyOf));
+  for (let slot = slots - 2; slot >= 1; slot--) {
+    if (kinds[slot]) continue;
+    const options = (ELIGIBLE_V3[slot] ?? []).filter((kind) => !used.has(familyOf(kind)));
+    const kind = options[Math.floor(rng() * options.length)] ?? 'polygon';
+    used.add(familyOf(kind));
+    kinds[slot] = kind;
+  }
+
+  /** Best shape of a slot's kind, scoring strictly between `low` and `high`. */
+  const choose = (slot: number, low: number, high: number): Candidate => {
+    const target = TARGETS_V3[slot] ?? 9;
+    const kind = kinds[slot] ?? 'polygon';
+    const fits = (c: Candidate) =>
+      c.score > low && c.score < high && (slot >= EARLY_SLOTS || !c.shape.rings.some((r) => r.hole));
+    const nearest = (list: Candidate[]) =>
+      list.reduce<Candidate | null>(
+        (best, c) => (!best || Math.abs(c.score - target) < Math.abs(best.score - target) ? c : best),
+        null
+      );
+    if (kind === 'silhouette') {
+      return (
+        nearest(silCandidates.filter(fits)) ??
+        nearest(silCandidates) ?? { shape: buildSilhouette(silName, rng), score: target }
+      );
+    }
+    const found: Candidate[] = [];
+    let fallback: Candidate | null = null;
+    for (let attempt = 0; attempt < MAX_ATTEMPTS * 2 && found.length < CANDIDATES; attempt++) {
+      const shape = build(kind, rng);
+      if (!isWellFormed(shape)) continue;
+      const candidate = { shape, score: difficultyV3(shape) };
+      if (fits(candidate)) found.push(candidate);
+      else if (!fallback || Math.abs(candidate.score - target) < Math.abs(fallback.score - target)) {
+        fallback = candidate;
+      }
+    }
+    return nearest(found) ?? fallback ?? { shape: build('blob', rng), score: 0 };
+  };
+
+  // The finale first, then the opener below it, then the middle slots between them.
+  const picked: Candidate[] = [];
+  const finale = choose(slots - 1, -Infinity, Infinity);
+  const opener = choose(0, -Infinity, finale.score);
+  picked[slots - 1] = finale;
+  picked[0] = opener;
+  // Each middle slot must beat the one before it, so the round only gets harder.
+  for (let slot = 1; slot <= slots - 2; slot++) {
+    picked[slot] = choose(slot, picked[slot - 1]?.score ?? opener.score, finale.score);
+  }
+  return picked.sort((a, b) => a.score - b.score).map((p) => p.shape);
+};

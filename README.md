@@ -38,13 +38,13 @@ For each shape, your error is how far the bigger side is from 50%. Your score is
 
 Each day mixes different kinds of shape, and the round always gets harder as it goes:
 
-- **Polygons, stars, blobs and block shapes** (L, T, U and plus shapes) open the round.
-- **Silhouettes** you'll recognise: a heart, house, cat, ghost, cloud, fish, mushroom, pine tree, crown, raindrop, arrow, lightning bolt, Australia and Italy. The caption tells you what you're cutting.
+- **Polygons, stars, blobs and block shapes** (L, T, U and plus shapes), plus **combs** and **spirals**.
+- **One silhouette every day** from a library of 51 you'll recognise: countries and states (Australia, Africa, South America, India, the USA, Texas, Florida, France, Great Britain, Italy, Spain and Portugal), nature (trees, a cactus, a maple leaf, fruit, a flower), animals (a cat, rabbit, whale, turtle, butterfly, bird, duck), everyday objects (a key, bell, guitar, teapot, umbrella, rocket, light bulb) and food (pizza, ice cream, a strawberry). The caption tells you what you're cutting.
 - **Shapes with holes:** triangles, circles, squares or stars cut out of the middle. Remember the hole isn't paper.
 - **Clusters** of two or three separate pieces, where your one cut has to split the total area.
 - **Crescent moons**, which fool the eye the most.
 
-The difficulty of every shape is measured, so each day runs from easy to hard. Holes never appear in the first two shapes.
+The difficulty of every shape is measured, so each day runs from easy to hard. Holes never appear in the first two shapes. The first and last shapes never repeat the day before's, and the same silhouette won't come back for at least two weeks.
 
 ## After you play
 
