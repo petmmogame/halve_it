@@ -4,7 +4,7 @@ import { type MouseEvent, StrictMode, useEffect, useMemo, useState } from 'react
 import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
 import { type InitResponse, prettyDate } from '../shared/api';
-import { shapesForDate } from '../shared/shapes';
+import { SHAPES_PER_DAY, shapesForDate } from '../shared/shapes';
 import { DemoBoard } from './components/DemoBoard';
 import { Logo } from './components/Logo';
 import { Results } from './components/Results';
@@ -63,6 +63,14 @@ const Splash = () => {
   }
 
   const first = shapes[0];
+  // A round left part-way resumes where it stopped.
+  const cutSoFar = init.progress.length;
+  const startLabel =
+    cutSoFar === 0
+      ? 'Start cutting'
+      : cutSoFar < SHAPES_PER_DAY
+        ? `Continue · shape ${cutSoFar + 1} of ${SHAPES_PER_DAY}`
+        : 'See my results';
 
   return (
     <main className="screen splash">
@@ -84,7 +92,7 @@ const Splash = () => {
           {init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
         </ul>
         <button className="cta" onClick={open}>
-          Start cutting
+          {startLabel}
           <svg viewBox="0 0 24 24" aria-hidden="true" className="cta-icon">
             <path d="M5 12h13M13 6l6 6-6 6" />
           </svg>

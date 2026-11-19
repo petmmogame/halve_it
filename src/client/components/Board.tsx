@@ -4,8 +4,8 @@ import {
   type Pt,
   type Shape,
   cutLength,
+  cutShare,
   extendCut,
-  leftShare,
   shapePath,
 } from '../../shared/geometry';
 
@@ -168,8 +168,7 @@ export const Board = ({
     setDrag(null);
     const made: Cut = [drag.from[0], drag.from[1], drag.to[0], drag.to[1]];
     if (cutLength(made) < MIN_DRAG) return;
-    const share = leftShare(shape, made);
-    if (share < 0.5 || share > 99.5) onMiss?.();
+    if (cutShare(shape, made) === null) onMiss?.();
     else {
       // A short tick on phones that support it; ignored everywhere else.
       navigator.vibrate?.(12);

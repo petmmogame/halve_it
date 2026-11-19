@@ -11,7 +11,7 @@ Halve It is a daily puzzle game for Reddit. Every day there are five new shapes,
 - A new puzzle is posted automatically every day at **00:05 UTC**. There is nothing to set up.
 - Everyone gets the same shapes each day, and each player gets one attempt.
 - Posting your score as a comment and joining the community are always your choice. Nothing is posted or done on your behalf unless you tap the button for it.
-- Player data (results, streaks and leaderboard entries) is deleted automatically **30 days** after it was last updated.
+- Player data (cuts, results, streaks and leaderboard entries) is deleted automatically **30 days** after it was last updated.
 
 ## How to play
 
@@ -28,7 +28,7 @@ Halve It is a daily puzzle game for Reddit. Every day there are five new shapes,
 
 4. Tap **Next shape** and repeat for all five.
 
-Each shape gets **one try**, and you get **one round per day**. If your drag doesn't go all the way through the shape, nothing happens and you can try again.
+Each shape gets **one try**, and you get **one round per day**. Leave part-way and you pick up where you stopped. If your drag doesn't go all the way through the shape, nothing happens and you can try again.
 
 ## Scoring
 
@@ -69,7 +69,7 @@ A new puzzle is posted automatically every day at **00:05 UTC**, with a countdow
 
 **Reports:** "Report a problem" in the game sends a message to your community's modmail.
 
-**Data:** results, streaks and leaderboard entries expire 30 days after they were last updated. When a puzzle post is deleted, what the app stored about that post is deleted too.
+**Data:** cuts, results, streaks and leaderboard entries expire 30 days after they were last updated. When a puzzle post is deleted, what the app stored about that post is deleted too.
 
 ## Built with
 

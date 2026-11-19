@@ -59,6 +59,8 @@ export type InitResponse = {
   live: boolean;
   username: string | null;
   result: DayResult | null;
+  /** Cuts already made on this puzzle, in order, while the round is unfinished. */
+  progress: Cut[];
   streak: number;
   players: number;
   /** The full result card, included once the player has played, so one request is enough. */
@@ -103,6 +105,11 @@ export const untilNextPuzzle = (now = Date.now()): string => {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
+/** Logged-in players save each cut as they make it; that saved cut is the one that counts. */
+export type CutRequest = { index: number; cut: Cut };
+export type CutResponse = { cut: Cut };
+
+/** Logged-in players' results are scored from their saved cuts; `cuts` is used only when logged out. */
 export type SubmitRequest = { cuts: Cut[] };
 
 export type ApiError = { status: 'error'; message: string };

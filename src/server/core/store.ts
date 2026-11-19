@@ -6,6 +6,8 @@ import {
   type LeaderRow,
   type ResultsResponse,
 } from '../../shared/api';
+import { type Cut, isCut } from '../../shared/geometry';
+import { SHAPES_PER_DAY } from '../../shared/shapes';
 
 /**
  * Everything stored about players expires 30 days after it was last written,
@@ -18,14 +20,23 @@ const keys = {
   board: (date: string) => `day:${date}:board`,
   sum: (date: string) => `day:${date}:sum`,
   user: (userId: string) => `user:${userId}`,
+  /** Each player's one cut on shape `index`, saved as it is made: userId → JSON cut. */
+  shapeCuts: (date: string, index: number) => `day:${date}:shape:${index}`,
 };
+
+const shapeIndexes = Array.from({ length: SHAPES_PER_DAY }, (_, i) => i);
 
 /** Keys from features that no longer exist, still swept up by the retention job. */
 const legacyDayKeys = (date: string): string[] => [
   ...Array.from({ length: 5 }, (_, i) => `day:${date}:cuts:${i}`),
 ];
 
-const dayKeys = (date: string): string[] => [keys.results(date), keys.board(date), keys.sum(date)];
+const dayKeys = (date: string): string[] => [
+  keys.results(date),
+  keys.board(date),
+  keys.sum(date),
+  ...shapeIndexes.map((i) => keys.shapeCuts(date, i)),
+];
 
 const keep = async (...names: string[]): Promise<void> => {
   await Promise.all(names.map((name) => redis.expire(name, RETENTION_SECONDS)));
@@ -40,6 +51,42 @@ export const getResult = async (date: string, userId: string): Promise<DayResult
   } catch {
     return null;
   }
+};
+
+const parseCut = (raw: string | null | undefined): Cut | null => {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isCut(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The cuts a player has made today, in order, stopping at the first shape not yet cut. */
+export const getProgress = async (date: string, userId: string): Promise<Cut[]> => {
+  const stored = await Promise.all(shapeIndexes.map((i) => redis.hGet(keys.shapeCuts(date, i), userId)));
+  const progress: Cut[] = [];
+  for (const raw of stored) {
+    const cut = parseCut(raw);
+    if (!cut) break;
+    progress.push(cut);
+  }
+  return progress;
+};
+
+/**
+ * Saves a player's cut on one shape. hSetNX makes the first cut the only one
+ * that counts, so reloading can't buy a second try; returns the cut that stands.
+ */
+export const saveCut = async (date: string, userId: string, index: number, cut: Cut): Promise<Cut> => {
+  const key = keys.shapeCuts(date, index);
+  const fresh = await redis.hSetNX(key, userId, JSON.stringify(cut));
+  await keep(key);
+  if (fresh) return cut;
+  const stored = parseCut(await redis.hGet(key, userId));
+  if (!stored) throw new Error(`Unreadable saved cut for ${userId} on ${date} shape ${index}`);
+  return stored;
 };
 
 export const markShared = async (date: string, userId: string, result: DayResult): Promise<void> => {
@@ -137,10 +184,11 @@ export const applyRetention = async (today: string): Promise<void> => {
   }
 };
 
-/** Testing aid: forgets a player's result for a date so they can play it again. */
+/** Testing aid: forgets a player's cuts and result for a date so they can play it again. */
 export const resetResult = async (date: string, userId: string, username: string): Promise<boolean> => {
+  const cleared = await Promise.all(shapeIndexes.map((i) => redis.hDel(keys.shapeCuts(date, i), [userId])));
   const result = await getResult(date, userId);
-  if (!result) return false;
+  if (!result) return cleared.some((n) => n > 0);
 
   await redis.hDel(keys.results(date), [userId]);
   await redis.zRem(keys.board(date), [username]);
