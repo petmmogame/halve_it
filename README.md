@@ -69,8 +69,8 @@ A new puzzle is posted automatically every day at **00:05 UTC**, with a countdow
 
 **Reports:** "Report a problem" in the game sends a message to your community's modmail.
 
-**Data:** cuts, results, streaks and leaderboard entries expire 30 days after they were last updated. When a puzzle post is deleted, what the app stored about that post is deleted too.
+**Data:** cuts, results, streaks and leaderboard entries expire 30 days after they were last updated. When a puzzle post is deleted, what the app stored about that post is deleted too. Each day’s five shapes are kept so past puzzles never change; they are the same for everyone and hold no player data.
 
 ## Built with
 
-Devvit Web, React, TypeScript and SVG, with Redis for results and leaderboards and a scheduled job for the daily post. Shapes are generated from the date, so everyone gets the same puzzle, and the server re-scores every cut.
+Devvit Web, React, TypeScript and SVG, with Redis for results and leaderboards and a scheduled job for the daily post. Each day’s shapes are generated once on the server and saved, so everyone gets the same puzzle, and the server re-scores every cut.

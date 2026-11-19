@@ -1,10 +1,9 @@
 import './index.css';
 
-import { type MouseEvent, StrictMode, useEffect, useMemo, useState } from 'react';
+import { type MouseEvent, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
-import { type InitResponse, prettyDate } from '../shared/api';
-import { SHAPES_PER_DAY, shapesForDate } from '../shared/shapes';
+import { type InitResponse, SHAPES_PER_DAY, prettyDate } from '../shared/api';
 import { DemoBoard } from './components/DemoBoard';
 import { Logo } from './components/Logo';
 import { Results } from './components/Results';
@@ -40,12 +39,12 @@ const Splash = () => {
     if (date) applyPalette(date);
   }, [date]);
 
-  const shapes = useMemo(() => (date ? shapesForDate(date) : []), [date]);
   const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
 
   // Until we know whether this player has played, draw only the background:
   // showing the start screen first would flash the wrong thing.
   if (!init) return <main className="screen" aria-busy="true" />;
+  const { shapes } = init;
 
   // Once played, the post shows the result card itself, buttons and all.
   if (init.result && init.results) {

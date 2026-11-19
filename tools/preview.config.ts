@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import type { CutRequest, CutResponse, DayResult, InitResponse, ResultsResponse } from '../src/shared/api';
 import { leftShare } from '../src/shared/geometry';
 import { shapesForDate } from '../src/shared/shapes';
+import { SILHOUETTE_LABELS } from '../src/shared/silhouettes';
 
 const DATE = '2026-11-20';
 
@@ -71,6 +72,8 @@ const mockApi = (): Plugin => ({
         const init: InitResponse = {
           date: DATE,
           number: 4,
+          shapes: shapesForDate(DATE),
+          labels: shapesForDate(DATE).map((s) => (s.name ? (SILHOUETTE_LABELS[s.name] ?? s.name) : null)),
           live: true,
           username: 'PetMMO',
           result,

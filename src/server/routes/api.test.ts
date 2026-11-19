@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CutResponse, InitResponse, ResultsResponse } from '../../shared/api';
-import { type Cut, halvingCut } from '../../shared/geometry';
-import { SHAPES_PER_DAY, shapesForDate } from '../../shared/shapes';
+import { type CutResponse, type InitResponse, type ResultsResponse, SHAPES_PER_DAY } from '../../shared/api';
+import { type Cut, type Shape, halvingCut } from '../../shared/geometry';
+import { shapesForDate } from '../../shared/shapes';
 
 const DATE = '2026-11-20';
 
@@ -41,6 +41,11 @@ const fake = vi.hoisted(() => {
         .slice(start, stop + 1)
         .map(([member, score]) => ({ member, score })),
     get: async (key: string) => strings.get(key),
+    set: async (key: string, value: string, options?: { nx?: boolean }) => {
+      if (options?.nx && strings.has(key)) return '';
+      strings.set(key, value);
+      return 'OK';
+    },
     incrBy: async (key: string, by: number) => {
       const next = Number(strings.get(key) ?? 0) + by;
       strings.set(key, String(next));
@@ -52,7 +57,7 @@ const fake = vi.hoisted(() => {
     sorted.clear();
     strings.clear();
   };
-  return { redis, clear };
+  return { redis, clear, strings };
 });
 
 vi.mock('@devvit/web/server', () => ({
@@ -142,5 +147,43 @@ describe('one try per shape', () => {
 
     const res = await post('/cut', { index: 0, cut: cutAt(0, 50) });
     expect(res.status).toBe(409);
+  });
+});
+
+describe('the saved daily puzzle', () => {
+  beforeEach(() => fake.clear());
+
+  /** A plain square, nothing like any generated shape. */
+  const square: Shape = {
+    kind: 'test',
+    rings: [{ hole: false, pts: [[20, 20], [80, 20], [80, 80], [20, 80]] }],
+  };
+
+  it('sends the day’s shapes with the first load and keeps them', async () => {
+    const init: InitResponse = await (await api.request('/init')).json();
+
+    expect(init.shapes).toEqual(shapesForDate(DATE));
+    expect(init.labels).toHaveLength(SHAPES_PER_DAY);
+    expect(fake.strings.get(`puzzle:${DATE}`)).toBe(JSON.stringify(shapesForDate(DATE)));
+  });
+
+  it('serves the saved shapes even if the generator would now make different ones', async () => {
+    const saved = Array.from({ length: SHAPES_PER_DAY }, () => square);
+    fake.strings.set(`puzzle:${DATE}`, JSON.stringify(saved));
+
+    const init: InitResponse = await (await api.request('/init')).json();
+
+    expect(init.shapes).toEqual(saved);
+  });
+
+  it('scores cuts against the saved shapes', async () => {
+    fake.strings.set(`puzzle:${DATE}`, JSON.stringify(Array.from({ length: SHAPES_PER_DAY }, () => square)));
+    // A vertical cut at x = 40 leaves a third of the square on its left.
+    const third: Cut = [40, 0, 40, 100];
+    for (let i = 0; i < SHAPES_PER_DAY; i++) await post('/cut', { index: i, cut: third });
+
+    const results: ResultsResponse = await (await post('/submit', {})).json();
+
+    expect(results.result.shares).toEqual(Array(SHAPES_PER_DAY).fill(33.3));
   });
 });

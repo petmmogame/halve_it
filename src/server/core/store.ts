@@ -5,9 +5,10 @@ import {
   type DayResult,
   type LeaderRow,
   type ResultsResponse,
+  SHAPES_PER_DAY,
 } from '../../shared/api';
-import { type Cut, isCut } from '../../shared/geometry';
-import { SHAPES_PER_DAY } from '../../shared/shapes';
+import { type Cut, type Shape, isCut } from '../../shared/geometry';
+import { shapesForDate } from '../../shared/shapes';
 
 /**
  * Everything stored about players expires 30 days after it was last written,
@@ -20,6 +21,8 @@ const keys = {
   board: (date: string) => `day:${date}:board`,
   sum: (date: string) => `day:${date}:sum`,
   user: (userId: string) => `user:${userId}`,
+  /** The day's five shapes as JSON. Not player data, so kept without expiry. */
+  puzzle: (date: string) => `puzzle:${date}`,
   /** Each player's one cut on shape `index`, saved as it is made: userId → JSON cut. */
   shapeCuts: (date: string, index: number) => `day:${date}:shape:${index}`,
 };
@@ -40,6 +43,30 @@ const dayKeys = (date: string): string[] => [
 
 const keep = async (...names: string[]): Promise<void> => {
   await Promise.all(names.map((name) => redis.expire(name, RETENTION_SECONDS)));
+};
+
+const parsePuzzle = (raw: string, date: string): Shape[] => {
+  try {
+    const shapes: Shape[] = JSON.parse(raw);
+    return shapes;
+  } catch (error) {
+    throw new Error(`Unreadable saved puzzle for ${date}`, { cause: error });
+  }
+};
+
+/**
+ * The day's shapes. Made from the date the first time they're needed, then kept
+ * for good, so a later change to the generator can never alter a puzzle people
+ * have already played.
+ */
+export const getPuzzle = async (date: string): Promise<Shape[]> => {
+  const saved = await redis.get(keys.puzzle(date));
+  if (saved) return parsePuzzle(saved, date);
+  await redis.set(keys.puzzle(date), JSON.stringify(shapesForDate(date)), { nx: true });
+  // Another request may have saved it first; the saved copy is the one that counts.
+  const stored = await redis.get(keys.puzzle(date));
+  if (!stored) throw new Error(`Could not save the puzzle for ${date}`);
+  return parsePuzzle(stored, date);
 };
 
 export const getResult = async (date: string, userId: string): Promise<DayResult | null> => {

@@ -1,4 +1,6 @@
-import type { Cut } from './geometry';
+import type { Cut, Shape } from './geometry';
+
+export const SHAPES_PER_DAY = 5;
 
 /** The day Halve It #1 was posted. */
 export const FIRST_DATE = '2026-11-17';
@@ -55,6 +57,10 @@ export type DayResult = {
 export type InitResponse = {
   date: string;
   number: number;
+  /** The day's shapes, made once on the server and kept, so the browser never runs the generator. */
+  shapes: Shape[];
+  /** What each shape is called when it's a recognisable silhouette ("Australia"), else null. */
+  labels: (string | null)[];
   /** False when this post's puzzle is no longer the live one. */
   live: boolean;
   username: string | null;

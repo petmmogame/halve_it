@@ -8,7 +8,7 @@ import type { InitResponse } from '../../shared/api';
  * Storage can be unavailable in some browsers; every access is guarded.
  */
 // Bump the version whenever InitResponse changes shape, so older saved views are ignored.
-const key = (): string => `halve-it:view:v2:${context.postId}:${context.userId ?? 'guest'}`;
+const key = (): string => `halve-it:view:v3:${context.postId}:${context.userId ?? 'guest'}`;
 
 export const readView = (): InitResponse | null => {
   try {

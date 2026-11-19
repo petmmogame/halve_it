@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { FIRST_DATE, addDays, puzzleNumber } from './api';
 import { type Cut, type Shape, leftShare, shapeArea } from './geometry';
 import { createHash } from 'node:crypto';
-import { SHAPES_PER_DAY, difficultyForDate, isWellFormed, shapesForDate } from './shapes';
+import { SHAPES_PER_DAY } from './api';
+import { difficultyForDate, isWellFormed, shapesForDate } from './shapes';
 import { SILHOUETTES } from './silhouettes';
 
 const DAYS = 400;
