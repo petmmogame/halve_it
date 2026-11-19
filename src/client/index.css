@@ -1382,9 +1382,6 @@ button:focus-visible {
   .total {
     font-size: 46px;
   }
-  .podium li:nth-child(n + 3):not(.me) {
-    display: none;
-  }
 }
 
 /* Very short windows: drop the least important parts of the card first. */
