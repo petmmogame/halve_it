@@ -67,6 +67,7 @@ api.get('/init', async (c) => {
     result,
     streak,
     players,
+    results: user && result ? await buildResults(date, result, user, now) : null,
   });
 });
 

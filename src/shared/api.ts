@@ -61,6 +61,8 @@ export type InitResponse = {
   result: DayResult | null;
   streak: number;
   players: number;
+  /** The full result card, included once the player has played, so one request is enough. */
+  results: ResultsResponse | null;
 };
 
 /** The score comment a player can post, shared so the preview matches exactly what is posted. */

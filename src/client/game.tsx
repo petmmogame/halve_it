@@ -87,7 +87,7 @@ const Game = () => {
         applyPalette(data.date);
         setInit(data);
         if (data.result) {
-          setResults(await getJson<ResultsResponse>('/api/results'));
+          setResults(data.results ?? (await getJson<ResultsResponse>('/api/results')));
           setPhase({ name: 'results' });
         } else {
           setPhase({ name: 'play' });

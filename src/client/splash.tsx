@@ -3,7 +3,7 @@ import './index.css';
 import { type MouseEvent, StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
-import { type InitResponse, type ResultsResponse, prettyDate } from '../shared/api';
+import { type InitResponse, prettyDate } from '../shared/api';
 import { shapesForDate } from '../shared/shapes';
 import { DemoBoard } from './components/DemoBoard';
 import { Logo } from './components/Logo';
@@ -11,19 +11,19 @@ import { Results } from './components/Results';
 import { getJson } from './lib/api';
 import { reportProblem } from './lib/report';
 import { applyPalette } from './lib/theme';
+import { readView, saveView } from './lib/viewCache';
 
 const Splash = () => {
-  const [init, setInit] = useState<InitResponse | null>(null);
-  const [results, setResults] = useState<ResultsResponse | null>(null);
+  // Start from what this post last showed on this device, so a reload draws
+  // the right screen at once rather than flashing the start screen.
+  const [init, setInit] = useState<InitResponse | null>(() => readView());
 
   useEffect(() => {
     const load = async () => {
       try {
         const data = await getJson<InitResponse>('/api/init');
-        applyPalette(data.date);
-        // Once played, the post shows the result card itself, buttons and all.
-        if (data.result) setResults(await getJson<ResultsResponse>('/api/results'));
         setInit(data);
+        saveView(data);
       } catch (error) {
         console.error('Failed to load puzzle', error);
       }
@@ -35,11 +35,31 @@ const Splash = () => {
     return () => window.removeEventListener('focus', refresh);
   }, []);
 
-  const shapes = useMemo(() => (init ? shapesForDate(init.date) : []), [init]);
+  const date = init?.date;
+  useEffect(() => {
+    if (date) applyPalette(date);
+  }, [date]);
+
+  const shapes = useMemo(() => (date ? shapesForDate(date) : []), [date]);
   const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
 
-  if (init?.result && results) {
-    return <Results init={init} shapes={shapes} data={results} />;
+  // Until we know whether this player has played, draw only the background:
+  // showing the start screen first would flash the wrong thing.
+  if (!init) return <main className="screen" aria-busy="true" />;
+
+  // Once played, the post shows the result card itself, buttons and all.
+  if (init.result && init.results) {
+    // The key changes when a fresh load changes what the card tracks itself
+    // (posted, joined), so a card drawn from the cache never stays stale.
+    const { result, joined } = init.results;
+    return (
+      <Results
+        key={`${result.total}-${result.shared}-${joined}`}
+        init={init}
+        shapes={shapes}
+        data={init.results}
+      />
+    );
   }
 
   const first = shapes[0];
@@ -53,19 +73,15 @@ const Splash = () => {
         </p>
       </header>
 
-      {first ? <DemoBoard shape={first} label="A shape being cut into two equal halves" /> : <div className="board" />}
+      {first && <DemoBoard shape={first} label="A shape being cut into two equal halves" />}
 
       <footer className="actions">
         <ul className="chips" aria-label="Today">
-          {init && (
-            <li className="chip-meta">
-              #{init.number} · {prettyDate(init.date)}
-            </li>
-          )}
-          {init && init.players > 0 && (
-            <li className="chip-meta">{init.players.toLocaleString()} played today</li>
-          )}
-          {init && init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
+          <li className="chip-meta">
+            #{init.number} · {prettyDate(init.date)}
+          </li>
+          {init.players > 0 && <li className="chip-meta">{init.players.toLocaleString()} played today</li>}
+          {init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
         </ul>
         <button className="cta" onClick={open}>
           Start cutting
@@ -73,7 +89,7 @@ const Splash = () => {
             <path d="M5 12h13M13 6l6 6-6 6" />
           </svg>
         </button>
-        <button className="link-btn" onClick={() => reportProblem(init?.number)}>
+        <button className="link-btn" onClick={() => reportProblem(init.number)}>
           Report a problem
         </button>
       </footer>

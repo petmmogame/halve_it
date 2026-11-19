@@ -6,7 +6,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
-import type { InitResponse, ResultsResponse } from '../src/shared/api';
+import type { DayResult, InitResponse, ResultsResponse } from '../src/shared/api';
 import { leftShare } from '../src/shared/geometry';
 import { shapesForDate } from '../src/shared/shapes';
 
@@ -45,10 +45,27 @@ const mockApi = (): Plugin => ({
       const state = scenario(req.headers.referer);
       const played = state !== 'fresh';
       const result = played ? playedResult() : null;
+      // A short delay like a real network, so what draws before data arrives is visible.
       const send = (body: unknown) => {
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(body));
+        setTimeout(() => {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(body));
+        }, 400);
       };
+      const resultsFor = (r: DayResult): ResultsResponse => ({
+        result: r,
+        rank: state === 'huge' ? 938_300 : 23,
+        players: state === 'huge' ? 1_000_002 : 128,
+        average: 11.4,
+        streak: 4,
+        top: [
+          { name: 'SanctuaryZ', total: 2.1 },
+          { name: 'quietgeometry', total: 3.4 },
+          { name: 'knife_steady', total: 3.9 },
+        ],
+        sharperThan: 82,
+        joined: false,
+      });
       if (req.url.startsWith('/api/init')) {
         const init: InitResponse = {
           date: DATE,
@@ -58,26 +75,12 @@ const mockApi = (): Plugin => ({
           result,
           streak: played ? 4 : 3,
           players: 128,
+          results: result ? resultsFor(result) : null,
         };
         return send(init);
       }
       if (req.url.startsWith('/api/results') || req.url.startsWith('/api/submit')) {
-        const r = result ?? playedResult();
-        const data: ResultsResponse = {
-          result: r,
-          rank: state === 'huge' ? 938_300 : 23,
-          players: state === 'huge' ? 1_000_002 : 128,
-          average: 11.4,
-          streak: 4,
-          top: [
-            { name: 'SanctuaryZ', total: 2.1 },
-            { name: 'quietgeometry', total: 3.4 },
-            { name: 'knife_steady', total: 3.9 },
-          ],
-          sharperThan: 82,
-          joined: false,
-        };
-        return send(data);
+        return send(resultsFor(result ?? playedResult()));
       }
       return send({ status: 'ok' });
     });
