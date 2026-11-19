@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Shape, cutShare } from './geometry';
+import { type Shape, cutShare, isShape, roundedShape } from './geometry';
 
 const square: Shape = {
   kind: 'test',
@@ -25,5 +25,24 @@ describe('cutShare', () => {
     expect(cutShare(square, [50, 50, 50, 50])).toBeNull();
     expect(cutShare(square, [50, 0, 50])).toBeNull();
     expect(cutShare(square, 'cut')).toBeNull();
+  });
+});
+
+describe('isShape', () => {
+  it('accepts a shape that has been through JSON', () => {
+    expect(isShape(JSON.parse(JSON.stringify(square)))).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    expect(isShape({ kind: 'test', rings: [{ hole: false, pts: [[1, 'x']] }] })).toBe(false);
+    expect(isShape({ kind: 'test' })).toBe(false);
+    expect(isShape(null)).toBe(false);
+  });
+});
+
+describe('roundedShape', () => {
+  it('rounds every point to one decimal place and keeps the rest', () => {
+    const shape: Shape = { kind: 'k', name: 'n', rings: [{ hole: true, pts: [[1.234, 5.678]] }] };
+    expect(roundedShape(shape)).toEqual({ kind: 'k', name: 'n', rings: [{ hole: true, pts: [[1.2, 5.7]] }] });
   });
 });

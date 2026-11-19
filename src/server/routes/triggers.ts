@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { OnPostDeleteRequest } from '@devvit/web/shared';
-import { ensureDailyPost, forgetPost, today } from '../core/post';
+import { attachPreview, ensureDailyPost, forgetPost, today } from '../core/post';
 import { applyRetention, getPuzzle } from '../core/store';
 
 /**
@@ -13,6 +13,11 @@ const postToday = async (c: Context) => {
     const date = today();
     await getPuzzle(date);
     const post = await ensureDailyPost(date);
+    // Also reaches a post made before previews existed. Without it the post
+    // still works, it just waits for the server before drawing.
+    await attachPreview(post.id, date).catch((error: unknown) => {
+      console.error(`Could not store the preview on post ${post.id}`, error);
+    });
     console.log(`Daily post check (${c.req.path}): ${post.created ? 'created' : 'already exists'} ${post.id}`);
     return c.json({ status: 'success', message: `${post.created ? 'Created' : 'Kept'} post ${post.id}` }, 200);
   } catch (error) {

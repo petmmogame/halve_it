@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type CutResponse, type InitResponse, type ResultsResponse, SHAPES_PER_DAY } from '../../shared/api';
-import { type Cut, type Shape, halvingCut } from '../../shared/geometry';
+import { type Cut, type Shape, halvingCut, roundedShape } from '../../shared/geometry';
 import { shapesForDate } from '../../shared/shapes';
 
 const DATE = '2026-11-20';
@@ -52,21 +52,32 @@ const fake = vi.hoisted(() => {
       return next;
     },
   };
+  /** Post data merged onto posts, in order: [post id, data]. */
+  const merged: [string, unknown][] = [];
   const clear = () => {
+    merged.length = 0;
     hashes.clear();
     sorted.clear();
     strings.clear();
   };
-  return { redis, clear, strings };
+  return { redis, clear, strings, merged };
 });
 
 vi.mock('@devvit/web/server', () => ({
   redis: fake.redis,
   context: { userId: 't2_player', postId: 't3_post', postData: { date: '2026-11-20' } },
-  reddit: { getCurrentUsername: async () => 'player' },
+  reddit: {
+    getCurrentUsername: async () => 'player',
+    getPostById: async (id: string) => ({
+      mergePostData: async (postData: unknown) => {
+        fake.merged.push([id, postData]);
+      },
+    }),
+  },
 }));
 
 const { api } = await import('./api');
+const { attachPreview } = await import('../core/post');
 
 const post = (path: string, body: unknown) =>
   api.request(path, {
@@ -185,5 +196,17 @@ describe('the saved daily puzzle', () => {
     const results: ResultsResponse = await (await post('/submit', {})).json();
 
     expect(results.result.shares).toEqual(Array(SHAPES_PER_DAY).fill(33.3));
+  });
+});
+
+describe('the post preview', () => {
+  beforeEach(() => fake.clear());
+
+  it('stores the date and the day’s first shape, rounded, on the post', async () => {
+    await attachPreview('t3_post', DATE);
+
+    const first = shapesForDate(DATE)[0];
+    if (!first) throw new Error(`No shapes on ${DATE}`);
+    expect(fake.merged).toEqual([['t3_post', { date: DATE, firstShape: JSON.stringify(roundedShape(first)) }]]);
   });
 });

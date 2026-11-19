@@ -35,7 +35,8 @@ const fail = (message: string): ApiError => ({ status: 'error', message });
 const currentUser = async (): Promise<{ id: string; name: string } | null> => {
   const id = context.userId;
   if (!id) return null;
-  const name = await reddit.getCurrentUsername();
+  // The request usually carries the name; asking Reddit costs a round trip.
+  const name = context.username ?? (await reddit.getCurrentUsername());
   return name ? { id, name } : null;
 };
 

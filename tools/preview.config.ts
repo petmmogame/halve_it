@@ -8,7 +8,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import type { CutRequest, CutResponse, DayResult, InitResponse, ResultsResponse } from '../src/shared/api';
-import { leftShare } from '../src/shared/geometry';
+import { leftShare, roundedShape } from '../src/shared/geometry';
 import { shapesForDate } from '../src/shared/shapes';
 import { SILHOUETTE_LABELS } from '../src/shared/silhouettes';
 
@@ -106,8 +106,15 @@ const mockApi = (): Plugin => ({
     return [
       {
         tag: 'script',
-        children:
-          "globalThis.devvit = { context: { subredditName: 'halve_it', postId: 't3_demo', username: 'PetMMO' }, webViewMode: 'inline' };",
+        children: `globalThis.devvit = ${JSON.stringify({
+          context: {
+            subredditName: 'halve_it',
+            postId: 't3_demo',
+            username: 'PetMMO',
+            postData: { date: DATE, firstShape: JSON.stringify(roundedShape(shapesForDate(DATE)[0]!)) },
+          },
+          webViewMode: 'inline',
+        })};`,
         injectTo: 'head-prepend',
       },
     ];
