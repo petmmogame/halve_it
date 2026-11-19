@@ -967,8 +967,10 @@ button.recap-item[aria-selected='true'] {
 .result-card {
   position: relative;
   margin: auto 0;
-  /* Room above the heading for the report link in the corner. */
-  padding-top: 30px;
+  /* The card gives way on short windows; the buttons and countdown never do. */
+  flex-shrink: 1;
+  min-height: 0;
+  overflow: hidden;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -995,23 +997,6 @@ button.recap-item[aria-selected='true'] {
 }
 
 .link-btn:hover {
-  color: var(--text);
-}
-
-.report-btn {
-  position: absolute;
-  top: 7px;
-  right: 10px;
-  padding: 3px 6px;
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.report-btn:hover {
   color: var(--text);
 }
 
@@ -1194,6 +1179,7 @@ button.recap-item[aria-selected='true'] {
 }
 
 .dock {
+  flex-shrink: 0;
   gap: 10px;
 }
 
@@ -1383,7 +1369,7 @@ button.recap-item[aria-selected='true'] {
   }
   .result-card {
     gap: 3px;
-    padding: 26px 14px 12px;
+    padding: 14px 14px 12px;
   }
   .total {
     font-size: 44px;
@@ -1426,6 +1412,19 @@ button.recap-item[aria-selected='true'] {
     font-size: 46px;
   }
   .podium li:nth-child(n + 3):not(.me) {
+    display: none;
+  }
+}
+
+/* Very short windows: drop the least important parts of the card first. */
+@media (max-height: 540px) {
+  .results .recap-static {
+    display: none;
+  }
+}
+
+@media (max-height: 470px) {
+  .results .podium {
     display: none;
   }
 }

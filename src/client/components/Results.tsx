@@ -88,9 +88,6 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
   return (
     <main className="screen results">
       <section className="card result-card">
-        <button className="report-btn" onClick={() => reportProblem(init.number)}>
-          Report a problem
-        </button>
         <p className="eyebrow">
           Halve It #{init.number} · {prettyDate(init.date)}
           {init.live ? '' : ' · past puzzle'}
@@ -188,7 +185,12 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
             <strong>Join r/{context.subredditName}</strong>
           </button>
         )}
-        {init.live && <p className="next">New shapes in {countdown}</p>}
+        <p className="next">
+          {init.live && <>New shapes in {countdown} · </>}
+          <button className="link-btn" onClick={() => reportProblem(init.number)}>
+            Report a problem
+          </button>
+        </p>
       </footer>
       {challenging && (
         <ChallengeSheet number={init.number} total={result.total} onClose={() => setChallenging(false)} />
