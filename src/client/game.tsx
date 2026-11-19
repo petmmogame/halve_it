@@ -1,6 +1,6 @@
 import './index.css';
 
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   type Grade,
@@ -22,6 +22,7 @@ import { Results } from './components/Results';
 import { getJson } from './lib/api';
 import { journey } from './lib/journey';
 import { applyPalette } from './lib/theme';
+import { readView } from './lib/viewCache';
 
 const VERDICT: Record<Grade, string> = {
   great: 'Dead centre',
@@ -93,36 +94,61 @@ type Phase =
   | { name: 'play' }
   | { name: 'results' };
 
+/**
+ * Where to open from the post's saved copy of this player's day. A round with
+ * all five cuts but no score waits for the server, which scores it.
+ */
+const openingPhase = (view: InitResponse | null): Phase => {
+  if (!view) return { name: 'loading' };
+  if (view.result) return view.results ? { name: 'results' } : { name: 'loading' };
+  return view.progress.length < SHAPES_PER_DAY ? { name: 'play' } : { name: 'loading' };
+};
+
 const Game = () => {
-  const [init, setInit] = useState<InitResponse | null>(null);
-  const [phase, setPhase] = useState<Phase>({ name: 'loading' });
-  const [cuts, setCuts] = useState<Cut[]>([]);
+  // The post saved what it just showed, so the game can draw at once instead
+  // of waiting for the server; the server's answer follows moments later.
+  const [cached] = useState(readView);
+  const [init, setInit] = useState<InitResponse | null>(cached);
+  const [phase, setPhase] = useState<Phase>(() => openingPhase(cached));
+  const [cuts, setCuts] = useState<Cut[]>(cached?.progress ?? []);
   const [revealed, setRevealed] = useState(false);
   const [missed, setMissed] = useState(false);
-  const [results, setResults] = useState<ResultsResponse | null>(null);
+  const [results, setResults] = useState<ResultsResponse | null>(cached?.result ? cached.results : null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>('saved');
+  // Once the player has cut, the server judges each cut as it is saved, so a
+  // late answer from /api/init must not reset the board under them.
+  const cutSinceOpen = useRef(false);
 
   useEffect(() => {
+    if (cached) applyPalette(cached.date);
     const load = async () => {
       try {
         const data = await getJson<InitResponse>('/api/init');
         applyPalette(data.date);
         setInit(data);
-        // Pick up a round left part-way: cuts already made stand.
-        setCuts(data.progress);
         if (data.result) {
           setResults(data.results);
           setPhase({ name: 'results' });
         } else if (data.progress.length === SHAPES_PER_DAY) {
           // All five were saved but the round was never scored; score it now.
+          setCuts(data.progress);
           setPhase({ name: 'results' });
           setResults(await getJson<ResultsResponse>('/api/submit', { cuts: data.progress }));
-        } else {
+        } else if (!cutSinceOpen.current) {
+          // Pick up a round left part-way: cuts already made stand.
+          setCuts(data.progress);
+          setRevealed(false);
           setPhase({ name: 'play' });
         }
         journey.ready();
       } catch (error) {
+        // With the saved copy on screen the player can carry on; each cut is
+        // still saved to the server, which reports its own failures.
+        if (cached) {
+          console.error('Failed to refresh the puzzle', error);
+          return;
+        }
         setPhase({
           name: 'failed',
           message: error instanceof Error ? error.message : 'Something went wrong',
@@ -130,7 +156,7 @@ const Game = () => {
       }
     };
     void load();
-  }, []);
+  }, [cached]);
 
   const shapes = init?.shapes ?? [];
 
@@ -209,6 +235,7 @@ const Game = () => {
   if (!shape) return null;
 
   const onCut = (cut: Cut) => {
+    cutSinceOpen.current = true;
     const all = [...cuts, cut];
     setCuts(all);
     setRevealed(true);
