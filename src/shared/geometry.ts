@@ -96,6 +96,51 @@ export const isCut = (value: unknown): value is Cut =>
   value.length === 4 &&
   value.every((n) => typeof n === 'number' && Number.isFinite(n) && n > -500 && n < 600);
 
+/** A cut must leave at least this percentage on each side to count as cutting the shape. */
+const MISS_MARGIN = 0.5;
+
+/**
+ * The share of a shape left of a cut, rounded to one decimal place as scores
+ * are shown, or null when the value isn't a usable cut or misses the shape.
+ * The board and the server both use this, so they agree on what counts.
+ */
+export const cutShare = (shape: Shape, cut: unknown): number | null => {
+  if (!isCut(cut) || cutLength(cut) < 1) return null;
+  const share = leftShare(shape, cut);
+  if (share < MISS_MARGIN || share > 100 - MISS_MARGIN) return null;
+  return Math.round(share * 10) / 10;
+};
+
+const isPt = (value: unknown): value is Pt =>
+  Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
+
+const isRing = (value: unknown): value is Ring =>
+  typeof value === 'object' &&
+  value !== null &&
+  'hole' in value &&
+  typeof value.hole === 'boolean' &&
+  'pts' in value &&
+  Array.isArray(value.pts) &&
+  value.pts.every(isPt);
+
+export const isShape = (value: unknown): value is Shape =>
+  typeof value === 'object' &&
+  value !== null &&
+  'kind' in value &&
+  typeof value.kind === 'string' &&
+  'rings' in value &&
+  Array.isArray(value.rings) &&
+  value.rings.every(isRing);
+
+/** A copy with points rounded to 0.1, for a preview that is only drawn, never scored. */
+export const roundedShape = (shape: Shape): Shape => ({
+  ...shape,
+  rings: shape.rings.map((ring) => ({
+    ...ring,
+    pts: ring.pts.map(([x, y]): Pt => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]),
+  })),
+});
+
 export const shapePath = (shape: Shape): string =>
   shape.rings
     .map((r) => `M${r.pts.map((p) => `${p[0]} ${p[1]}`).join('L')}Z`)

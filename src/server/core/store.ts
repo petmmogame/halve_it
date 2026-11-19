@@ -5,7 +5,10 @@ import {
   type DayResult,
   type LeaderRow,
   type ResultsResponse,
+  SHAPES_PER_DAY,
 } from '../../shared/api';
+import { type Cut, type Shape, isCut } from '../../shared/geometry';
+import { shapesForDate } from '../../shared/shapes';
 
 /**
  * Everything stored about players expires 30 days after it was last written,
@@ -18,17 +21,52 @@ const keys = {
   board: (date: string) => `day:${date}:board`,
   sum: (date: string) => `day:${date}:sum`,
   user: (userId: string) => `user:${userId}`,
+  /** The day's five shapes as JSON. Not player data, so kept without expiry. */
+  puzzle: (date: string) => `puzzle:${date}`,
+  /** Each player's one cut on shape `index`, saved as it is made: userId → JSON cut. */
+  shapeCuts: (date: string, index: number) => `day:${date}:shape:${index}`,
 };
+
+const shapeIndexes = Array.from({ length: SHAPES_PER_DAY }, (_, i) => i);
 
 /** Keys from features that no longer exist, still swept up by the retention job. */
 const legacyDayKeys = (date: string): string[] => [
   ...Array.from({ length: 5 }, (_, i) => `day:${date}:cuts:${i}`),
 ];
 
-const dayKeys = (date: string): string[] => [keys.results(date), keys.board(date), keys.sum(date)];
+const dayKeys = (date: string): string[] => [
+  keys.results(date),
+  keys.board(date),
+  keys.sum(date),
+  ...shapeIndexes.map((i) => keys.shapeCuts(date, i)),
+];
 
 const keep = async (...names: string[]): Promise<void> => {
   await Promise.all(names.map((name) => redis.expire(name, RETENTION_SECONDS)));
+};
+
+const parsePuzzle = (raw: string, date: string): Shape[] => {
+  try {
+    const shapes: Shape[] = JSON.parse(raw);
+    return shapes;
+  } catch (error) {
+    throw new Error(`Unreadable saved puzzle for ${date}`, { cause: error });
+  }
+};
+
+/**
+ * The day's shapes. Made from the date the first time they're needed, then kept
+ * for good, so a later change to the generator can never alter a puzzle people
+ * have already played.
+ */
+export const getPuzzle = async (date: string): Promise<Shape[]> => {
+  const saved = await redis.get(keys.puzzle(date));
+  if (saved) return parsePuzzle(saved, date);
+  await redis.set(keys.puzzle(date), JSON.stringify(shapesForDate(date)), { nx: true });
+  // Another request may have saved it first; the saved copy is the one that counts.
+  const stored = await redis.get(keys.puzzle(date));
+  if (!stored) throw new Error(`Could not save the puzzle for ${date}`);
+  return parsePuzzle(stored, date);
 };
 
 export const getResult = async (date: string, userId: string): Promise<DayResult | null> => {
@@ -40,6 +78,42 @@ export const getResult = async (date: string, userId: string): Promise<DayResult
   } catch {
     return null;
   }
+};
+
+const parseCut = (raw: string | null | undefined): Cut | null => {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isCut(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The cuts a player has made today, in order, stopping at the first shape not yet cut. */
+export const getProgress = async (date: string, userId: string): Promise<Cut[]> => {
+  const stored = await Promise.all(shapeIndexes.map((i) => redis.hGet(keys.shapeCuts(date, i), userId)));
+  const progress: Cut[] = [];
+  for (const raw of stored) {
+    const cut = parseCut(raw);
+    if (!cut) break;
+    progress.push(cut);
+  }
+  return progress;
+};
+
+/**
+ * Saves a player's cut on one shape. hSetNX makes the first cut the only one
+ * that counts, so reloading can't buy a second try; returns the cut that stands.
+ */
+export const saveCut = async (date: string, userId: string, index: number, cut: Cut): Promise<Cut> => {
+  const key = keys.shapeCuts(date, index);
+  const fresh = await redis.hSetNX(key, userId, JSON.stringify(cut));
+  await keep(key);
+  if (fresh) return cut;
+  const stored = parseCut(await redis.hGet(key, userId));
+  if (!stored) throw new Error(`Unreadable saved cut for ${userId} on ${date} shape ${index}`);
+  return stored;
 };
 
 export const markShared = async (date: string, userId: string, result: DayResult): Promise<void> => {
@@ -62,7 +136,6 @@ const bumpStreak = async (userId: string, date: string): Promise<void> => {
   if (last && last > date) return;
   const next = last === addDays(date, -1) ? (Number(streak) || 0) + 1 : 1;
   await redis.hSet(keys.user(userId), { last: date, streak: String(next) });
-  await redis.hIncrBy(keys.user(userId), 'games', 1);
 };
 
 export const saveResult = async (
@@ -116,27 +189,33 @@ export const buildResults = async (
   };
 };
 
-export const setPref = async (userId: string, pref: 'joined', on: boolean): Promise<void> => {
-  if (on) await redis.hSet(keys.user(userId), { [pref]: '1' });
-  else await redis.hDel(keys.user(userId), [pref]);
+export const markJoined = async (userId: string): Promise<void> => {
+  await redis.hSet(keys.user(userId), { joined: '1' });
   await keep(keys.user(userId));
 };
 
+/** Days back the daily sweep looks: one more than the retention period. */
+const SWEEP_DAYS = 31;
+
 /**
- * Daily sweep: makes sure every stored day, and every player who played on it,
- * is on the 30-day clock. Catches data written before expiry was in place.
+ * Daily sweep: makes sure every recently stored day, and every player who
+ * played on it, is on the 30-day clock. Catches data written before expiry
+ * was in place. Anything older has already expired, so the sweep stays the
+ * same size however long the game runs.
  */
 export const applyRetention = async (today: string): Promise<void> => {
-  for (let date = FIRST_DATE; date <= today; date = addDays(date, 1)) {
+  const from = addDays(today, -SWEEP_DAYS);
+  for (let date = from < FIRST_DATE ? FIRST_DATE : from; date <= today; date = addDays(date, 1)) {
     const players = await redis.hKeys(keys.results(date));
     await keep(...dayKeys(date), ...legacyDayKeys(date), ...players.map((id) => keys.user(id)));
   }
 };
 
-/** Testing aid: forgets a player's result for a date so they can play it again. */
+/** Testing aid: forgets a player's cuts and result for a date so they can play it again. */
 export const resetResult = async (date: string, userId: string, username: string): Promise<boolean> => {
+  const cleared = await Promise.all(shapeIndexes.map((i) => redis.hDel(keys.shapeCuts(date, i), [userId])));
   const result = await getResult(date, userId);
-  if (!result) return false;
+  if (!result) return cleared.some((n) => n > 0);
 
   await redis.hDel(keys.results(date), [userId]);
   await redis.zRem(keys.board(date), [username]);
@@ -151,7 +230,6 @@ export const resetResult = async (date: string, userId: string, username: string
     } else {
       await redis.hDel(keys.user(userId), ['last', 'streak']);
     }
-    await redis.hIncrBy(keys.user(userId), 'games', -1);
   }
   return true;
 };

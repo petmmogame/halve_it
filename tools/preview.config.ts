@@ -1,14 +1,16 @@
 /**
  * Local preview of the game's pages with made-up data, for checking visuals
  * without a Reddit playtest. Run: npx vite --config tools/preview.config.ts
- * Pick a scenario with ?state=fresh | played | huge (a million-player day).
+ * Pick a scenario with ?state=fresh | partway (two shapes cut) | played | huge
+ * (a million-player day).
  */
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
-import type { DayResult, InitResponse, ResultsResponse } from '../src/shared/api';
-import { leftShare } from '../src/shared/geometry';
+import type { CutRequest, CutResponse, DayResult, InitResponse, ResultsResponse } from '../src/shared/api';
+import { leftShare, roundedShape } from '../src/shared/geometry';
 import { shapesForDate } from '../src/shared/shapes';
+import { SILHOUETTE_LABELS } from '../src/shared/silhouettes';
 
 const DATE = '2026-11-20';
 
@@ -43,7 +45,7 @@ const mockApi = (): Plugin => ({
     server.middlewares.use((req, res, next) => {
       if (!req.url?.startsWith('/api/')) return next();
       const state = scenario(req.headers.referer);
-      const played = state !== 'fresh';
+      const played = state === 'played' || state === 'huge';
       const result = played ? playedResult() : null;
       // A short delay like a real network, so what draws before data arrives is visible.
       const send = (body: unknown) => {
@@ -70,16 +72,30 @@ const mockApi = (): Plugin => ({
         const init: InitResponse = {
           date: DATE,
           number: 4,
+          shapes: shapesForDate(DATE),
+          labels: shapesForDate(DATE).map((s) => (s.name ? (SILHOUETTE_LABELS[s.name] ?? s.name) : null)),
           live: true,
           username: 'PetMMO',
           result,
+          progress: state === 'partway' ? playedResult().cuts.slice(0, 2) : [],
           streak: played ? 4 : 3,
           players: 128,
           results: result ? resultsFor(result) : null,
         };
         return send(init);
       }
-      if (req.url.startsWith('/api/results') || req.url.startsWith('/api/submit')) {
+      if (req.url.startsWith('/api/cut')) {
+        // Echo the cut back, as the server does for a shape's first cut.
+        let raw = '';
+        req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
+        req.on('end', () => {
+          const body: CutRequest = JSON.parse(raw);
+          const reply: CutResponse = { cut: body.cut };
+          send(reply);
+        });
+        return;
+      }
+      if (req.url.startsWith('/api/submit')) {
         return send(resultsFor(result ?? playedResult()));
       }
       return send({ status: 'ok' });
@@ -90,8 +106,15 @@ const mockApi = (): Plugin => ({
     return [
       {
         tag: 'script',
-        children:
-          "globalThis.devvit = { context: { subredditName: 'halve_it', postId: 't3_demo', username: 'PetMMO' }, webViewMode: 'inline' };",
+        children: `globalThis.devvit = ${JSON.stringify({
+          context: {
+            subredditName: 'halve_it',
+            postId: 't3_demo',
+            username: 'PetMMO',
+            postData: { date: DATE, firstShape: JSON.stringify(roundedShape(shapesForDate(DATE)[0]!)) },
+          },
+          webViewMode: 'inline',
+        })};`,
         injectTo: 'head-prepend',
       },
     ];

@@ -1,17 +1,27 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { OnPostDeleteRequest } from '@devvit/web/shared';
-import { ensureDailyPost, forgetPost, today } from '../core/post';
-import { applyRetention } from '../core/store';
+import { attachPreview, ensureDailyPost, forgetPost, today } from '../core/post';
+import { applyRetention, getPuzzle } from '../core/store';
 
-/** Makes sure today's post exists. Runs on install, on upgrade and from the daily schedule. */
+/**
+ * Makes sure today's shapes are saved and today's post exists. Runs on install,
+ * on upgrade and from the daily schedule.
+ */
 const postToday = async (c: Context) => {
   try {
-    const post = await ensureDailyPost(today());
+    const date = today();
+    await getPuzzle(date);
+    const post = await ensureDailyPost(date);
+    // Also reaches a post made before previews existed. Without it the post
+    // still works, it just waits for the server before drawing.
+    await attachPreview(post.id, date).catch((error: unknown) => {
+      console.error(`Could not store the preview on post ${post.id}`, error);
+    });
     console.log(`Daily post check (${c.req.path}): ${post.created ? 'created' : 'already exists'} ${post.id}`);
     return c.json({ status: 'success', message: `${post.created ? 'Created' : 'Kept'} post ${post.id}` }, 200);
   } catch (error) {
-    console.error(`Error creating daily post: ${error}`);
+    console.error(`Error saving the daily puzzle or creating its post: ${error}`);
     return c.json({ status: 'error', message: 'Failed to create daily post' }, 400);
   }
 };

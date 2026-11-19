@@ -1,7 +1,8 @@
 import { context, reddit, redis } from '@devvit/web/server';
 import { isT3 } from '@devvit/web/shared';
 import { FIRST_DATE, isDateString, prettyDate, puzzleNumber, utcDate } from '../../shared/api';
-import { RETENTION_SECONDS } from './store';
+import { roundedShape } from '../../shared/geometry';
+import { RETENTION_SECONDS, getPuzzle } from './store';
 
 export const today = (): string => {
   const date = utcDate(Date.now());
@@ -78,6 +79,19 @@ export const ensureDailyPost = async (date: string): Promise<{ id: string; creat
     console.error('Could not start the results thread', error);
   });
   return { id: post.id, created: true };
+};
+
+/**
+ * Stores the day's first shape on the post itself, so the post can draw its
+ * start screen without waiting for the server. Only a preview: the game and
+ * scoring always use the saved puzzle.
+ */
+export const attachPreview = async (postId: string, date: string): Promise<void> => {
+  if (!isT3(postId)) throw new Error(`Not a post id: ${postId}`);
+  const [first] = await getPuzzle(date);
+  if (!first) throw new Error(`No shapes saved for ${date}`);
+  const post = await reddit.getPostById(postId);
+  await post.mergePostData({ date, firstShape: JSON.stringify(roundedShape(first)) });
 };
 
 /** Forgets everything stored about a deleted post. */

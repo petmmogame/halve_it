@@ -7,7 +7,8 @@ import type { InitResponse } from '../../shared/api';
  * instead of flashing the start screen. Fresh data replaces it moments later.
  * Storage can be unavailable in some browsers; every access is guarded.
  */
-const key = (): string => `halve-it:view:${context.postId}:${context.userId ?? 'guest'}`;
+// Bump the version whenever InitResponse changes shape, so older saved views are ignored.
+const key = (): string => `halve-it:view:v3:${context.postId}:${context.userId ?? 'guest'}`;
 
 export const readView = (): InitResponse | null => {
   try {

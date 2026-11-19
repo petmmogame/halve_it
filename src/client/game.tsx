@@ -1,19 +1,20 @@
 import './index.css';
 
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   type Grade,
   type InitResponse,
+  type CutRequest,
+  type CutResponse,
   type ResultsResponse,
   type SubmitRequest,
+  SHAPES_PER_DAY,
   errorOf,
   formatPct,
   gradeOf,
 } from '../shared/api';
 import { type Cut, leftShare } from '../shared/geometry';
-import { SHAPES_PER_DAY, shapesForDate } from '../shared/shapes';
-import { SILHOUETTE_LABELS } from '../shared/silhouettes';
 import { Board } from './components/Board';
 import { Logo } from './components/Logo';
 import { Mini } from './components/Mini';
@@ -21,6 +22,7 @@ import { Results } from './components/Results';
 import { getJson } from './lib/api';
 import { journey } from './lib/journey';
 import { applyPalette } from './lib/theme';
+import { readView } from './lib/viewCache';
 
 const VERDICT: Record<Grade, string> = {
   great: 'Dead centre',
@@ -43,7 +45,22 @@ const useCountUp = (target: number, ms = 650): number => {
   return value;
 };
 
-const Split = ({ share, last, onNext }: { share: number; last: boolean; onNext: () => void }) => {
+/** Whether the cut on screen is safely stored on the server (logged-in players only). */
+type SaveState = 'saved' | 'saving' | 'failed';
+
+const Split = ({
+  share,
+  last,
+  save,
+  onNext,
+  onRetry,
+}: {
+  share: number;
+  last: boolean;
+  save: SaveState;
+  onNext: () => void;
+  onRetry: () => void;
+}) => {
   const error = errorOf(share);
   const grade = gradeOf(error);
   const shown = useCountUp(share);
@@ -58,9 +75,15 @@ const Split = ({ share, last, onNext }: { share: number; last: boolean; onNext: 
         {error === 0 ? 'Perfect halves!' : VERDICT[grade]}
         <span className="verdict-off">{error === 0 ? '0.0 off' : `${formatPct(error)} off`}</span>
       </p>
-      <button className="cta" onClick={onNext}>
-        {last ? 'See my results' : 'Next shape'}
-      </button>
+      {save === 'failed' ? (
+        <button className="cta" onClick={onRetry}>
+          Couldn’t save · Try again
+        </button>
+      ) : (
+        <button className="cta" onClick={onNext} disabled={save === 'saving'}>
+          {save === 'saving' ? 'Saving…' : last ? 'See my results' : 'Next shape'}
+        </button>
+      )}
     </div>
   );
 };
@@ -71,29 +94,61 @@ type Phase =
   | { name: 'play' }
   | { name: 'results' };
 
+/**
+ * Where to open from the post's saved copy of this player's day. A round with
+ * all five cuts but no score waits for the server, which scores it.
+ */
+const openingPhase = (view: InitResponse | null): Phase => {
+  if (!view) return { name: 'loading' };
+  if (view.result) return view.results ? { name: 'results' } : { name: 'loading' };
+  return view.progress.length < SHAPES_PER_DAY ? { name: 'play' } : { name: 'loading' };
+};
+
 const Game = () => {
-  const [init, setInit] = useState<InitResponse | null>(null);
-  const [phase, setPhase] = useState<Phase>({ name: 'loading' });
-  const [cuts, setCuts] = useState<Cut[]>([]);
+  // The post saved what it just showed, so the game can draw at once instead
+  // of waiting for the server; the server's answer follows moments later.
+  const [cached] = useState(readView);
+  const [init, setInit] = useState<InitResponse | null>(cached);
+  const [phase, setPhase] = useState<Phase>(() => openingPhase(cached));
+  const [cuts, setCuts] = useState<Cut[]>(cached?.progress ?? []);
   const [revealed, setRevealed] = useState(false);
   const [missed, setMissed] = useState(false);
-  const [results, setResults] = useState<ResultsResponse | null>(null);
+  const [results, setResults] = useState<ResultsResponse | null>(cached?.result ? cached.results : null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [save, setSave] = useState<SaveState>('saved');
+  // Once the player has cut, the server judges each cut as it is saved, so a
+  // late answer from /api/init must not reset the board under them.
+  const cutSinceOpen = useRef(false);
 
   useEffect(() => {
+    if (cached) applyPalette(cached.date);
     const load = async () => {
       try {
         const data = await getJson<InitResponse>('/api/init');
         applyPalette(data.date);
         setInit(data);
         if (data.result) {
-          setResults(data.results ?? (await getJson<ResultsResponse>('/api/results')));
+          setResults(data.results);
           setPhase({ name: 'results' });
-        } else {
+        } else if (data.progress.length === SHAPES_PER_DAY) {
+          // All five were saved but the round was never scored; score it now.
+          setCuts(data.progress);
+          setPhase({ name: 'results' });
+          setResults(await getJson<ResultsResponse>('/api/submit', { cuts: data.progress }));
+        } else if (!cutSinceOpen.current) {
+          // Pick up a round left part-way: cuts already made stand.
+          setCuts(data.progress);
+          setRevealed(false);
           setPhase({ name: 'play' });
         }
         journey.ready();
       } catch (error) {
+        // With the saved copy on screen the player can carry on; each cut is
+        // still saved to the server, which reports its own failures.
+        if (cached) {
+          console.error('Failed to refresh the puzzle', error);
+          return;
+        }
         setPhase({
           name: 'failed',
           message: error instanceof Error ? error.message : 'Something went wrong',
@@ -101,9 +156,9 @@ const Game = () => {
       }
     };
     void load();
-  }, []);
+  }, [cached]);
 
-  const shapes = useMemo(() => (init ? shapesForDate(init.date) : []), [init]);
+  const shapes = init?.shapes ?? [];
 
   const submit = async (all: Cut[]) => {
     setSubmitError(null);
@@ -114,6 +169,26 @@ const Game = () => {
       journey.finish(saved.result.total);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Could not save your cuts');
+    }
+  };
+
+  /** Stores a cut on the server, which keeps the first cut made on each shape. */
+  const saveCut = async (all: Cut[]) => {
+    const index = all.length - 1;
+    const cut = all[index];
+    if (!cut) return;
+    setSave('saving');
+    try {
+      const body: CutRequest = { index, cut };
+      const stored = await getJson<CutResponse>('/api/cut', body);
+      // If this shape was already cut (say, in another window), that cut stands.
+      const kept = all.map((each, i) => (i === index ? stored.cut : each));
+      setCuts(kept);
+      setSave('saved');
+      if (kept.length === SHAPES_PER_DAY) void submit(kept);
+    } catch (error) {
+      console.error(`Failed to save cut ${index + 1}`, error);
+      setSave('failed');
     }
   };
 
@@ -160,6 +235,7 @@ const Game = () => {
   if (!shape) return null;
 
   const onCut = (cut: Cut) => {
+    cutSinceOpen.current = true;
     const all = [...cuts, cut];
     setCuts(all);
     setRevealed(true);
@@ -169,7 +245,9 @@ const Game = () => {
     if (cutShape) {
       journey.shapeCut(all.length, SHAPES_PER_DAY, gradeOf(errorOf(leftShare(cutShape, cut))));
     }
-    if (all.length === SHAPES_PER_DAY) void submit(all);
+    // Logged-out players can't save cuts, so their round is scored as a whole at the end.
+    if (init.username) void saveCut(all);
+    else if (all.length === SHAPES_PER_DAY) void submit(all);
   };
 
   const next = () => {
@@ -218,7 +296,9 @@ const Game = () => {
           key={`split-${index}`}
           share={currentShare}
           last={cuts.length === SHAPES_PER_DAY}
+          save={save}
           onNext={next}
+          onRetry={() => void saveCut(cuts)}
         />
       ) : (
         <div className="panel">
@@ -229,7 +309,7 @@ const Game = () => {
             {index === 0
               ? 'Leave equal area on each side. One try per shape.'
               : `Shape ${index + 1} of ${SHAPES_PER_DAY}`}
-            {shape.name && ` · It's ${SILHOUETTE_LABELS[shape.name] ?? shape.name}`}
+            {init.labels[index] && ` · It's ${init.labels[index]}`}
           </p>
         </div>
       )}

@@ -1,4 +1,6 @@
-import type { Cut } from './geometry';
+import type { Cut, Shape } from './geometry';
+
+export const SHAPES_PER_DAY = 5;
 
 /** The day Halve It #1 was posted. */
 export const FIRST_DATE = '2026-11-17';
@@ -55,17 +57,23 @@ export type DayResult = {
 export type InitResponse = {
   date: string;
   number: number;
+  /** The day's shapes, made once on the server and kept, so the browser never runs the generator. */
+  shapes: Shape[];
+  /** What each shape is called when it's a recognisable silhouette ("Australia"), else null. */
+  labels: (string | null)[];
   /** False when this post's puzzle is no longer the live one. */
   live: boolean;
   username: string | null;
   result: DayResult | null;
+  /** Cuts already made on this puzzle, in order, while the round is unfinished. */
+  progress: Cut[];
   streak: number;
   players: number;
   /** The full result card, included once the player has played, so one request is enough. */
   results: ResultsResponse | null;
 };
 
-/** The score comment a player can post, shared so the preview matches exactly what is posted. */
+/** The score comment a player can post, posted from their account into the results thread. */
 export const scoreComment = (number: number, result: DayResult): string => {
   const squares = result.shares.map((s) => GRADE_EMOJI[gradeOf(errorOf(s))]).join('');
   const splits = result.shares
@@ -103,6 +111,11 @@ export const untilNextPuzzle = (now = Date.now()): string => {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
+/** Logged-in players save each cut as they make it; that saved cut is the one that counts. */
+export type CutRequest = { index: number; cut: Cut };
+export type CutResponse = { cut: Cut };
+
+/** Logged-in players' results are scored from their saved cuts; `cuts` is used only when logged out. */
 export type SubmitRequest = { cuts: Cut[] };
 
 export type ApiError = { status: 'error'; message: string };

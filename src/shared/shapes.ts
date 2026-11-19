@@ -1,8 +1,6 @@
 import { type Pt, type Ring, type Shape, leftShare, ringArea, shapeArea } from './geometry';
 import { CLASSIC_SILHOUETTES, SILHOUETTES } from './silhouettes';
 
-export const SHAPES_PER_DAY = 5;
-
 type Rng = () => number;
 
 const hashString = (text: string): number => {
