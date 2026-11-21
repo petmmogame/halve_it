@@ -27,6 +27,15 @@ type ResultsProps = {
 /** Medals for the top three places, in order. */
 const MEDALS: readonly Medal[] = ['gold', 'silver', 'bronze'];
 
+const SHARE_STATES = ['ready', 'posting', 'posted'] as const;
+type ShareState = (typeof SHARE_STATES)[number];
+
+const SHARE_LABELS: Record<ShareState, string> = {
+  ready: 'Post score as comment',
+  posting: 'Posting…',
+  posted: 'Score posted ✓',
+};
+
 /** How many leaderboard rows fit on the card without scrolling. */
 const TOP_ROWS = 3;
 
@@ -43,6 +52,8 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
     const timer = setInterval(() => setCountdown(untilNextPuzzle()), 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  const shareState: ShareState = shared ? 'posted' : posting ? 'posting' : 'ready';
 
   const share = async () => {
     setPosting(true);
@@ -172,7 +183,15 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
           </button>
           {loggedIn && (
             <button className="paper-btn" disabled={shared || posting} onClick={() => void share()}>
-              {shared ? 'Score posted ✓' : posting ? 'Posting…' : 'Post score as comment'}
+              {/* Every label is laid out and only the current one shown, so the
+                  button keeps the size of the longest whatever its state. */}
+              <span className="label-stack">
+                {SHARE_STATES.map((state) => (
+                  <span key={state} className={state === shareState ? undefined : 'label-off'}>
+                    {SHARE_LABELS[state]}
+                  </span>
+                ))}
+              </span>
             </button>
           )}
         </div>

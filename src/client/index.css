@@ -605,6 +605,20 @@ button:focus-visible {
   max-width: 440px;
 }
 
+.label-stack {
+  display: grid;
+  place-items: center;
+}
+
+.label-stack > * {
+  grid-area: 1 / 1;
+}
+
+/* Hidden but still sized, and hidden from screen readers too. */
+.label-off {
+  visibility: hidden;
+}
+
 .action-row > * {
   flex: 1;
   max-width: none;
