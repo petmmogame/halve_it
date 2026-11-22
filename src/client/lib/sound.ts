@@ -106,10 +106,14 @@ export const verdictCue = (o: Output, verdict: Verdict): void => {
   }
 };
 
-/** A soft party-popper pop: a puff of air and a low thump. Later pops sit a little lower. */
+/**
+ * A snappy party-popper "pa": a short, bright burst of air with a crisp click
+ * and a quick mid "pa" body, no low thump. Each pop is pitched a little differently.
+ */
 export const popCue = (o: Output, index: number): void => {
-  noise(o, 30, 1100 - index * 120, 0.7, 0.55);
-  tone(o, 'sine', 240 - index * 25, 80, 110, 0.24);
+  noise(o, 14, 2400 + index * 300, 0.9, 0.45);
+  noise(o, 5, 5200, 1, 0.18);
+  tone(o, 'triangle', 950 + index * 90, 520 + index * 50, 35, 0.05);
 };
 
 /** The notes of a major pentatonic scale, which always sound happy together. */
