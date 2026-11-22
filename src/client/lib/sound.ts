@@ -106,47 +106,22 @@ export const verdictCue = (o: Output, verdict: Verdict): void => {
   }
 };
 
-/** How long the crowd cheers for a top-three finish. */
-const CHEER_MS = 3000;
-
-/** The murmur of a crowd: noise shaped like voices, swelling in and fading away. */
-const crowdRoar = ({ ctx, out, at }: Output): void => {
-  const length = Math.ceil((ctx.sampleRate * CHEER_MS) / 1000);
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  const voices = ctx.createBiquadFilter();
-  voices.type = 'bandpass';
-  voices.frequency.value = 1000;
-  voices.Q.value = 0.9;
-  const gain = ctx.createGain();
-  const end = at + CHEER_MS / 1000;
-  gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(0.22, at + 0.25);
-  gain.gain.setValueAtTime(0.22, at + 1.8);
-  gain.gain.exponentialRampToValueAtTime(0.0001, end);
-  source.connect(voices).connect(gain).connect(out);
-  source.start(at);
-};
+/** The notes of a major pentatonic scale, which always sound happy together. */
+const PENTATONIC = [0, 2, 4, 7, 9];
 
 /**
- * A crowd clapping and cheering for a top-three finish: dozens of claps,
- * thickest at the start, over a swelling roar with a few whoops on top.
+ * Sparkles for a top-three finish: a quick upward run as the confetti bursts,
+ * then twinkles scattered high up as it drifts down, thinning out.
  */
-export const cheerCue = (o: Output): void => {
-  crowdRoar(o);
-  for (let i = 0; i < 105; i++) {
-    // Claps bunch up early and thin out as the applause dies down.
-    const when = (Math.random() ** 1.6 * CHEER_MS * 0.9) / 1000;
-    const fade = 1 - when / (CHEER_MS / 1000);
-    noise({ ...o, at: o.at + when }, 14, 900 + Math.random() * 1500, 1.4, (0.5 + Math.random() * 0.6) * fade);
+export const sparkleCue = (o: Output): void => {
+  PENTATONIC.concat(12).forEach((n, i) => tone(later(o, i * 40), 'sine', NOTE(12 + n), NOTE(12 + n), 280, 0.14));
+  for (let i = 0; i < 26; i++) {
+    const when = 220 + Math.random() ** 1.3 * 2400;
+    const fade = 1 - when / 2800;
+    const n = 12 + (PENTATONIC[Math.floor(Math.random() * PENTATONIC.length)] ?? 0) + (Math.random() < 0.5 ? 0 : 12);
+    tone(later(o, when), 'sine', NOTE(n), NOTE(n) * 1.004, 160 + Math.random() * 200, 0.02 + 0.09 * fade);
+    tone(later(o, when), 'triangle', NOTE(n + 12), NOTE(n + 12), 90, 0.012 * fade);
   }
-  [0.15, 0.45, 0.8, 1.4].forEach((when, i) => {
-    const pitch = 820 + i * 140;
-    tone({ ...o, at: o.at + when }, 'sine', pitch, pitch * 1.6, 320, 0.05);
-  });
 };
 
 /** Which verdict sound a cut earns. */
@@ -226,7 +201,7 @@ export const sound = {
   snip: () => play(snipCue),
   tick: (progress: number) => play((o) => tickCue(o, progress)),
   verdict: (verdict: Verdict) => play((o) => verdictCue(o, verdict)),
-  cheer: () => play(cheerCue),
+  sparkle: () => play(sparkleCue),
 };
 
 /**

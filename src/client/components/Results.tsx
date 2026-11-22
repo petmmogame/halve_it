@@ -18,6 +18,7 @@ import { sound } from '../lib/sound';
 import { verdictLine } from '../lib/verdict';
 import { ChallengeSheet } from './ChallengeSheet';
 import { Confetti } from './Confetti';
+import { PodiumMessage } from './PodiumMessage';
 import { Mini } from './Mini';
 import { type Medal, Trophy } from './Trophy';
 
@@ -47,12 +48,12 @@ const TOP_ROWS = 3;
 export const Results = ({ init, shapes, data, celebrate = false }: ResultsProps) => {
   const { result } = data;
   const podium = celebrate && onPodium(data.rank);
-  // Cheer once per card, even if React runs the effect again.
-  const cheered = useRef(false);
+  // Sparkle once per card, even if React runs the effect again.
+  const sparkled = useRef(false);
   useEffect(() => {
-    if (!podium || cheered.current) return;
-    cheered.current = true;
-    sound.cheer();
+    if (!podium || sparkled.current) return;
+    sparkled.current = true;
+    sound.sparkle();
   }, [podium]);
   const [shared, setShared] = useState(result.shared);
   const [posting, setPosting] = useState(false);
@@ -224,7 +225,12 @@ export const Results = ({ init, shapes, data, celebrate = false }: ResultsProps)
       {challenging && (
         <ChallengeSheet number={init.number} total={result.total} onClose={() => setChallenging(false)} />
       )}
-      {podium && <Confetti />}
+      {podium && (
+        <>
+          <PodiumMessage />
+          <Confetti />
+        </>
+      )}
     </main>
   );
 };
