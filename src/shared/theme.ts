@@ -2,7 +2,7 @@
  * Paper colour pairs. The game uses HOUSE_PALETTE every day; the full list is
  * kept for switching back to a different pair per day. All colours are light
  * enough for dark ink text on top (at least 7:1) and bright enough to stand out
- * on the dark green cutting mat.
+ * on the deep indigo cutting mat.
  */
 export type Palette = { name: string; a: string; b: string };
 
