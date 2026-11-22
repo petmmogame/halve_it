@@ -13,7 +13,7 @@ import {
   totalError,
 } from '../../shared/api';
 import { type Shape, cutShare, isCut } from '../../shared/geometry';
-import { SILHOUETTE_LABELS } from '../../shared/silhouettes';
+import { shapeLabel } from '../../shared/outlines';
 import { forgetThread, postDate, resultsThread, today } from '../core/post';
 import {
   buildResults,
@@ -71,7 +71,7 @@ api.get('/init', async (c) => {
     date,
     number: puzzleNumber(date),
     shapes,
-    labels: shapes.map((shape) => (shape.name ? (SILHOUETTE_LABELS[shape.name] ?? shape.name) : null)),
+    labels: shapes.map(shapeLabel),
     live: date === now,
     username: user?.name ?? null,
     result,

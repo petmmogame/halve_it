@@ -3,8 +3,12 @@
  * disc or box (a coin, a phone), then keeps only the first of every group of
  * look-alikes, so no two outlines in the pool feel like the same shape.
  *
+ * Each outline in the pool also lists the others similar enough that they
+ * shouldn't share a day, so the generator never puts them side by side.
+ *
  * Usage: node <bundled pool.mjs> <out.json> <report.json> <outlines.json>...
  * Inputs are read in order, and earlier outlines win their look-alike groups.
+ * The pool is written to src/shared/outlines.json.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { type Pt } from '../../src/shared/geometry';
@@ -13,6 +17,8 @@ import { ALIKE, type Outline, type Rejection, bounds, overlap, raster } from './
 
 /** At least this alike to a plain ellipse or box, an outline reads as nothing in particular. */
 const PLAIN = 0.9;
+/** At least this alike, two outlines in the pool must not appear on the same day. */
+const SAME_DAY = 0.75;
 const GRID = 48;
 
 /** Rasters of the ellipse and the box filling the outline's own bounding box on the board. */
@@ -54,6 +60,11 @@ for (const outline of candidates) {
   kept.push({ outline, cells });
 }
 
-writeFileSync(outPath, JSON.stringify(kept.map((k) => k.outline)));
+const pool = kept.map(({ outline, cells }) => ({
+  ...outline,
+  alike: kept.filter((k) => k.outline !== outline && overlap(cells, k.cells) >= SAME_DAY).map((k) => k.outline.id),
+}));
+writeFileSync(outPath, `${JSON.stringify(pool)}\n`);
 writeFileSync(reportPath, JSON.stringify(dropped, null, 1));
-console.log(`${candidates.length} candidates: ${kept.length} in the pool, ${dropped.length} dropped`);
+const pairs = pool.reduce((sum, o) => sum + o.alike.length, 0) / 2;
+console.log(`${candidates.length} candidates: ${kept.length} in the pool, ${dropped.length} dropped, ${pairs} same-day look-alike pairs`);

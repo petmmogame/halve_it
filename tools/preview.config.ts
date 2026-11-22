@@ -7,12 +7,12 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
-import type { CutRequest, CutResponse, DayResult, InitResponse, ResultsResponse } from '../src/shared/api';
+import { type CutRequest, type CutResponse, type DayResult, type InitResponse, type ResultsResponse, puzzleNumber } from '../src/shared/api';
 import { leftShare, roundedShape } from '../src/shared/geometry';
 import { shapesForDate } from '../src/shared/shapes';
-import { SILHOUETTE_LABELS } from '../src/shared/silhouettes';
+import { shapeLabel } from '../src/shared/outlines';
 
-const DATE = '2026-11-20';
+const DATE = '2026-11-23';
 
 const scenario = (referer: string | undefined): string => {
   try {
@@ -71,9 +71,9 @@ const mockApi = (): Plugin => ({
       if (req.url.startsWith('/api/init')) {
         const init: InitResponse = {
           date: DATE,
-          number: 4,
+          number: puzzleNumber(DATE),
           shapes: shapesForDate(DATE),
-          labels: shapesForDate(DATE).map((s) => (s.name ? (SILHOUETTE_LABELS[s.name] ?? s.name) : null)),
+          labels: shapesForDate(DATE).map(shapeLabel),
           live: true,
           username: 'PetMMO',
           result,
