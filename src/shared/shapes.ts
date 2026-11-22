@@ -352,7 +352,7 @@ const spiral = (rng: Rng): Ring[] => {
 };
 
 /** Rotates, then fits the shape into the middle of the 100x100 board. */
-const fit = (rings: Ring[], rotation: number): Ring[] => {
+export const fit = (rings: Ring[], rotation: number): Ring[] => {
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
   const turned = rings.map((r) => ({
@@ -568,6 +568,14 @@ const QUALITY = {
   minGap: 4,
 };
 
+type Quality = typeof QUALITY;
+
+/**
+ * Looser limits for real-world outlines (countries, objects). A coastline or a
+ * guitar neck is never the unfair sliver the default limits guard against.
+ */
+export const OUTLINE_QUALITY: Quality = { ...QUALITY, minThickness: 6, minAspect: 0.4 };
+
 const inside = (p: Pt, ring: readonly Pt[]): boolean => {
   let hit = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -612,40 +620,40 @@ const distanceToSegment = (p: Pt, a: Pt, b: Pt): number => {
 };
 
 /** Rejects shapes that would look absurd or be unfair: slivers, crumbs, paper-thin rims. */
-export const isWellFormed = (shape: Shape): boolean => {
+export const isWellFormed = (shape: Shape, limits: Quality = QUALITY): boolean => {
   const total = shapeArea(shape);
-  if (total < QUALITY.minArea) return false;
+  if (total < limits.minArea) return false;
 
   const solids = shape.rings.filter((r) => !r.hole);
   const holes = shape.rings.filter((r) => r.hole);
   for (const ring of solids) {
     const area = ringArea(ring.pts);
-    if ((2 * area) / perimeter(ring.pts) < QUALITY.minThickness) return false;
-    if (solids.length > 1 && area / total < QUALITY.minPieceShare / solids.length) return false;
+    if ((2 * area) / perimeter(ring.pts) < limits.minThickness) return false;
+    if (solids.length > 1 && area / total < limits.minPieceShare / solids.length) return false;
   }
 
   const xs = shape.rings.flatMap((r) => r.pts.map((p) => p[0]));
   const ys = shape.rings.flatMap((r) => r.pts.map((p) => p[1]));
   const w = Math.max(...xs) - Math.min(...xs);
   const h = Math.max(...ys) - Math.min(...ys);
-  if (Math.min(w, h) / Math.max(w, h) < QUALITY.minAspect) return false;
+  if (Math.min(w, h) / Math.max(w, h) < limits.minAspect) return false;
 
   // Separate pieces must not overlap or nearly touch.
   for (let i = 0; i < solids.length; i++) {
     for (let j = i + 1; j < solids.length; j++) {
       const a = solids[i];
       const b = solids[j];
-      if (a && b && !apart(a.pts, b.pts, QUALITY.minGap)) return false;
+      if (a && b && !apart(a.pts, b.pts, limits.minGap)) return false;
     }
   }
 
   for (const [i, hole] of holes.entries()) {
     // A hole must sit wholly inside one piece, with a sturdy rim all round.
     const host = solids.find((solid) => hole.pts.every((p) => inside(p, solid.pts)));
-    if (!host || gapBetween(hole.pts, host.pts) < QUALITY.minRim) return false;
+    if (!host || gapBetween(hole.pts, host.pts) < limits.minRim) return false;
     // Holes must not overlap or nearly touch each other.
     for (const other of holes.slice(i + 1)) {
-      if (!apart(hole.pts, other.pts, QUALITY.minRim)) return false;
+      if (!apart(hole.pts, other.pts, limits.minRim)) return false;
     }
   }
   return true;
