@@ -49,13 +49,13 @@ const scoreCuts = (cuts: Cut[]): DayResult => {
 const SAMPLE_SHARES = [50.4, 49.5, 50.8, 50.3, 47.6];
 const sampleCuts = (): Cut[] => SHAPES.map((shape, i) => halvingCut(shape, 0.4 + i * 0.7, SAMPLE_SHARES[i] ?? 50));
 
-/** Made-up players: a top three a decent round (2–3 off per shape) can beat, then a crowd who did worse. */
+/** Made-up players: a top three that is easy to beat, then a crowd who did worse. */
 const RIVALS: LeaderRow[] = [
-  { name: 'SanctuaryZ', total: 9.8 },
-  { name: 'quietgeometry', total: 13.5 },
-  { name: 'knife_steady', total: 17.2 },
+  { name: 'SanctuaryZ', total: 25 },
+  { name: 'quietgeometry', total: 29 },
+  { name: 'knife_steady', total: 33 },
 ];
-const CROWD = Array.from({ length: 125 }, (_, i) => 18 + i * 0.25);
+const CROWD = Array.from({ length: 125 }, (_, i) => 35 + i * 0.25);
 
 /** Ranks a result among the made-up players, as the server would. */
 const rankAmongRivals = (r: DayResult) => {
