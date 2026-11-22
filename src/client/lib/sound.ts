@@ -76,7 +76,7 @@ export const tickCue = (o: Output, progress: number): void => {
   tone(o, 'square', 1800 + progress * 600, 1800 + progress * 600, 18, 0.04);
 };
 
-/** The verdict sounds, from fanfare to sad trombone. */
+/** The verdict sounds, from fanfare to a quick shrug. */
 export type Verdict = 'perfect' | Grade;
 
 const NOTE = (semitones: number): number => 523.25 * 2 ** (semitones / 12);
@@ -95,13 +95,13 @@ export const verdictCue = (o: Output, verdict: Verdict): void => {
       tone(later(o, 90), 'triangle', NOTE(7), NOTE(7), 380, 0.3);
       break;
     case 'okay':
-      tone(o, 'triangle', NOTE(-3), NOTE(-3), 220, 0.3);
-      tone(later(o, 110), 'triangle', NOTE(-5), NOTE(-5), 320, 0.28);
+      // A playful wobble, tipping up a step and settling back: "nearly!".
+      [0, 2, 0].forEach((n, i) => tone(later(o, i * 75), 'triangle', NOTE(n), NOTE(n), i === 2 ? 260 : 120, 0.26));
       break;
     case 'rough':
-      // A sad trombone: three falling notes, the last one sagging.
-      [0, -1, -2].forEach((n, i) => tone(later(o, i * 210), 'sawtooth', NOTE(n - 12), NOTE(n - 12), 220, 0.2));
-      tone(later(o, 630), 'sawtooth', NOTE(-15), NOTE(-17), 620, 0.22);
+      // Two short, flat falling notes: a shrug, over quickly so it doesn't sting.
+      tone(o, 'triangle', NOTE(-3), NOTE(-3), 220, 0.3);
+      tone(later(o, 110), 'triangle', NOTE(-5), NOTE(-5), 320, 0.28);
       break;
   }
 };
