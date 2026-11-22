@@ -1,8 +1,8 @@
 /**
  * Local preview of the game's pages with made-up data, for checking visuals
  * without a Reddit playtest. Run: npx vite --config tools/preview.config.ts
- * Pick a scenario with ?state=fresh | partway (two shapes cut) | played | huge
- * (a million-player day).
+ * Pick a scenario with ?state=fresh | partway (two shapes cut) | podium (four cut,
+ * and the last cut lands in second place) | played | huge (a million-player day).
  */
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -56,13 +56,13 @@ const mockApi = (): Plugin => ({
       };
       const resultsFor = (r: DayResult): ResultsResponse => ({
         result: r,
-        rank: state === 'huge' ? 938_300 : 23,
+        rank: state === 'huge' ? 938_300 : state === 'podium' ? 2 : 23,
         players: state === 'huge' ? 1_000_002 : 128,
         average: 11.4,
         streak: 4,
         top: [
           { name: 'SanctuaryZ', total: 2.1 },
-          { name: 'quietgeometry', total: 3.4 },
+          state === 'podium' ? { name: 'PetMMO', total: r.total } : { name: 'quietgeometry', total: 3.4 },
           { name: 'knife_steady', total: 3.9 },
         ],
         sharperThan: 82,
@@ -77,7 +77,7 @@ const mockApi = (): Plugin => ({
           live: true,
           username: 'PetMMO',
           result,
-          progress: state === 'partway' ? playedResult().cuts.slice(0, 2) : [],
+          progress: playedResult().cuts.slice(0, state === 'partway' ? 2 : state === 'podium' ? 4 : 0),
           streak: played ? 4 : 3,
           players: 128,
           results: result ? resultsFor(result) : null,

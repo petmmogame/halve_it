@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { context, navigateTo, showToast } from '@devvit/web/client';
 import {
   type InitResponse,
@@ -6,6 +6,7 @@ import {
   errorOf,
   formatPct,
   gradeOf,
+  onPodium,
   prettyDate,
   untilNextPuzzle,
 } from '../../shared/api';
@@ -13,8 +14,10 @@ import type { Shape } from '../../shared/geometry';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import { reportProblem } from '../lib/report';
+import { sound } from '../lib/sound';
 import { verdictLine } from '../lib/verdict';
 import { ChallengeSheet } from './ChallengeSheet';
+import { Confetti } from './Confetti';
 import { Mini } from './Mini';
 import { type Medal, Trophy } from './Trophy';
 
@@ -22,6 +25,8 @@ type ResultsProps = {
   init: InitResponse;
   shapes: Shape[];
   data: ResultsResponse;
+  /** The round was finished just now (not a card reopened later), so a top-three place gets a celebration. */
+  celebrate?: boolean;
 };
 
 /** Medals for the top three places, in order. */
@@ -39,8 +44,16 @@ const SHARE_LABELS: Record<ShareState, string> = {
 /** How many leaderboard rows fit on the card without scrolling. */
 const TOP_ROWS = 3;
 
-export const Results = ({ init, shapes, data }: ResultsProps) => {
+export const Results = ({ init, shapes, data, celebrate = false }: ResultsProps) => {
   const { result } = data;
+  const podium = celebrate && onPodium(data.rank);
+  // Cheer once per card, even if React runs the effect again.
+  const cheered = useRef(false);
+  useEffect(() => {
+    if (!podium || cheered.current) return;
+    cheered.current = true;
+    sound.cheer();
+  }, [podium]);
   const [shared, setShared] = useState(result.shared);
   const [posting, setPosting] = useState(false);
   const [countdown, setCountdown] = useState(() => untilNextPuzzle());
@@ -211,6 +224,7 @@ export const Results = ({ init, shapes, data }: ResultsProps) => {
       {challenging && (
         <ChallengeSheet number={init.number} total={result.total} onClose={() => setChallenging(false)} />
       )}
+      {podium && <Confetti />}
     </main>
   );
 };

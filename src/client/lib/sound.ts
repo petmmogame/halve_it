@@ -106,6 +106,49 @@ export const verdictCue = (o: Output, verdict: Verdict): void => {
   }
 };
 
+/** How long the crowd cheers for a top-three finish. */
+const CHEER_MS = 2000;
+
+/** The murmur of a crowd: noise shaped like voices, swelling in and fading away. */
+const crowdRoar = ({ ctx, out, at }: Output): void => {
+  const length = Math.ceil((ctx.sampleRate * CHEER_MS) / 1000);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const voices = ctx.createBiquadFilter();
+  voices.type = 'bandpass';
+  voices.frequency.value = 1000;
+  voices.Q.value = 0.9;
+  const gain = ctx.createGain();
+  const end = at + CHEER_MS / 1000;
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(0.22, at + 0.25);
+  gain.gain.setValueAtTime(0.22, at + 0.9);
+  gain.gain.exponentialRampToValueAtTime(0.0001, end);
+  source.connect(voices).connect(gain).connect(out);
+  source.start(at);
+};
+
+/**
+ * A crowd clapping and cheering for a top-three finish: dozens of claps,
+ * thickest at the start, over a swelling roar with a few whoops on top.
+ */
+export const cheerCue = (o: Output): void => {
+  crowdRoar(o);
+  for (let i = 0; i < 70; i++) {
+    // Claps bunch up early and thin out as the applause dies down.
+    const when = (Math.random() ** 1.6 * CHEER_MS * 0.9) / 1000;
+    const fade = 1 - when / (CHEER_MS / 1000);
+    noise({ ...o, at: o.at + when }, 14, 900 + Math.random() * 1500, 1.4, (0.5 + Math.random() * 0.6) * fade);
+  }
+  [0.15, 0.45, 0.8].forEach((when, i) => {
+    const pitch = 820 + i * 140;
+    tone({ ...o, at: o.at + when }, 'sine', pitch, pitch * 1.6, 320, 0.05);
+  });
+};
+
 /** Which verdict sound a cut earns. */
 export const verdictFor = (error: number, grade: Grade): Verdict => (error === 0 ? 'perfect' : grade);
 
@@ -183,6 +226,7 @@ export const sound = {
   snip: () => play(snipCue),
   tick: (progress: number) => play((o) => tickCue(o, progress)),
   verdict: (verdict: Verdict) => play((o) => verdictCue(o, verdict)),
+  cheer: () => play(cheerCue),
 };
 
 /**

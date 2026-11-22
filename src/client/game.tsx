@@ -129,6 +129,8 @@ const Game = () => {
   const [missed, setMissed] = useState(false);
   const [results, setResults] = useState<ResultsResponse | null>(cached?.result ? cached.results : null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Set when this visit scored the round, so the card can celebrate a top-three place once.
+  const [justFinished, setJustFinished] = useState(false);
   const [save, setSave] = useState<SaveState>('saved');
   // Once the player has cut, the server judges each cut as it is saved, so a
   // late answer from /api/init must not reset the board under them.
@@ -149,6 +151,7 @@ const Game = () => {
           setCuts(data.progress);
           setPhase({ name: 'results' });
           setResults(await getJson<ResultsResponse>('/api/submit', { cuts: data.progress }));
+          setJustFinished(true);
         } else if (!cutSinceOpen.current) {
           // Pick up a round left part-way: cuts already made stand.
           setCuts(data.progress);
@@ -180,6 +183,7 @@ const Game = () => {
       const body: SubmitRequest = { cuts: all };
       const saved = await getJson<ResultsResponse>('/api/submit', body);
       setResults(saved);
+      setJustFinished(true);
       journey.finish(saved.result.total);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Could not save your cuts');
@@ -225,7 +229,7 @@ const Game = () => {
   }
 
   if (phase.name === 'results') {
-    if (results) return <Results init={init} shapes={shapes} data={results} />;
+    if (results) return <Results init={init} shapes={shapes} data={results} celebrate={justFinished} />;
     return (
       <main className="screen centered">
         <p className="caption">{submitError ?? 'Comparing your cuts…'}</p>

@@ -102,6 +102,9 @@ export type ResultsResponse = {
   joined: boolean;
 };
 
+/** Whether a rank is on the podium: first, second or third. */
+export const onPodium = (rank: number | null): boolean => rank !== null && rank >= 1 && rank <= 3;
+
 export const untilNextPuzzle = (now = Date.now()): string => {
   const d = new Date(now);
   const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 5);
