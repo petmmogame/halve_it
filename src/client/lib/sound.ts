@@ -119,22 +119,76 @@ export const popCue = (o: Output, index: number): void => {
   }
 };
 
-/** The notes of a major pentatonic scale, which always sound happy together. */
-const PENTATONIC = [0, 2, 4, 7, 9];
+/** How loud the podium chime is, chosen to sit with the confetti pops. */
+const CELESTA_LEVEL = 0.8;
+
+/** A soft echo: a few repeats, each quieter and darker, so notes bloom and linger. */
+const echo = ({ ctx, out }: Output): AudioNode => {
+  const input = ctx.createGain();
+  const delay = ctx.createDelay(1);
+  delay.delayTime.value = 0.11;
+  const feedback = ctx.createGain();
+  feedback.gain.value = 0.42;
+  const darken = ctx.createBiquadFilter();
+  darken.type = 'lowpass';
+  darken.frequency.value = 5200;
+  const wet = ctx.createGain();
+  wet.gain.value = 0.5;
+  input.connect(out);
+  input.connect(delay);
+  delay.connect(darken).connect(feedback).connect(delay);
+  darken.connect(wet).connect(out);
+  return input;
+};
+
+/** A music-box bell: a few overtones that fade faster the higher they are. */
+const celestaBell = ({ ctx, out, at }: Output, freq: number, peak: number): void => {
+  for (const [ratio, level] of [
+    [1, 1],
+    [4, 0.28],
+    [10, 0.06],
+  ] as const) {
+    const osc = ctx.createOscillator();
+    osc.frequency.value = freq * ratio;
+    const gain = ctx.createGain();
+    const fade = 1.6 / Math.sqrt(ratio);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(peak * level, at + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + fade);
+    osc.connect(gain).connect(out);
+    osc.start(at);
+    osc.stop(at + fade + 0.05);
+  }
+};
+
+/** A held note that swells in, wavers gently, and fades: one voice of the closing chord. */
+const heldNote = ({ ctx, out, at }: Output, freq: number, peak: number): void => {
+  const osc = ctx.createOscillator();
+  osc.frequency.value = freq;
+  const waver = ctx.createOscillator();
+  waver.frequency.value = 5.5;
+  const depth = ctx.createGain();
+  depth.gain.value = freq * 0.006;
+  waver.connect(depth).connect(osc.frequency);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(peak, at + 0.3);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 2.15);
+  osc.connect(gain).connect(out);
+  osc.start(at);
+  waver.start(at);
+  osc.stop(at + 2.25);
+  waver.stop(at + 2.25);
+};
 
 /**
- * Sparkles for a top-three finish: a quick upward run as the confetti bursts,
- * then twinkles scattered high up as it drifts down, thinning out.
+ * The podium chime: music-box bells play a rising major arpeggio, which blooms
+ * into a soft held chord, all through a gentle echo.
  */
 export const sparkleCue = (o: Output): void => {
-  PENTATONIC.concat(12).forEach((n, i) => tone(later(o, i * 40), 'sine', NOTE(12 + n), NOTE(12 + n), 280, 0.14));
-  for (let i = 0; i < 26; i++) {
-    const when = 220 + Math.random() ** 1.3 * 2400;
-    const fade = 1 - when / 2800;
-    const n = 12 + (PENTATONIC[Math.floor(Math.random() * PENTATONIC.length)] ?? 0) + (Math.random() < 0.5 ? 0 : 12);
-    tone(later(o, when), 'sine', NOTE(n), NOTE(n) * 1.004, 160 + Math.random() * 200, 0.02 + 0.09 * fade);
-    tone(later(o, when), 'triangle', NOTE(n + 12), NOTE(n + 12), 90, 0.012 * fade);
-  }
+  const voiced = { ...o, out: echo(o) };
+  [0, 4, 7, 12, 16].forEach((n, i) => celestaBell(later(voiced, i * 90), NOTE(n + 12), 0.13 * CELESTA_LEVEL));
+  [12, 16, 19, 24].forEach((n) => heldNote(later(voiced, 430), NOTE(n), 0.035 * CELESTA_LEVEL));
 };
 
 /** Which verdict sound a cut earns. */
