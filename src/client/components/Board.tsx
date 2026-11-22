@@ -8,6 +8,7 @@ import {
   extendCut,
   shapePath,
 } from '../../shared/geometry';
+import { sound, startStretch } from '../lib/sound';
 
 type BoardProps = {
   shape: Shape;
@@ -140,6 +141,7 @@ export const Board = ({
   const ids = useId().replace(/:/g, '');
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ from: Pt; to: Pt } | null>(null);
+  const stretch = useRef<ReturnType<typeof startStretch> | null>(null);
   const path = shapePath(shape);
 
   const locate = (e: PointerEvent): Pt | null => {
@@ -155,23 +157,37 @@ export const Board = ({
     if (!at) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setDrag({ from: at, to: at });
+    sound.press();
+    stretch.current = startStretch();
   };
+
+  const release = () => {
+    stretch.current?.stop();
+    stretch.current = null;
+  };
+
+  // A board taken away mid-drag must not leave the hum playing.
+  useEffect(() => () => stretch.current?.stop(), []);
 
   const move = (e: PointerEvent) => {
     if (!drag) return;
     const at = locate(e);
-    if (at) setDrag({ from: drag.from, to: at });
+    if (!at) return;
+    setDrag({ from: drag.from, to: at });
+    stretch.current?.update(Math.hypot(at[0] - drag.from[0], at[1] - drag.from[1]));
   };
 
   const finish = () => {
     if (!drag || !onCut) return;
     setDrag(null);
+    release();
     const made: Cut = [drag.from[0], drag.from[1], drag.to[0], drag.to[1]];
     if (cutLength(made) < MIN_DRAG) return;
     if (cutShare(shape, made) === null) onMiss?.();
     else {
       // A short tick on phones that support it; ignored everywhere else.
       navigator.vibrate?.(12);
+      sound.snip();
       onCut(made);
     }
   };
@@ -189,7 +205,10 @@ export const Board = ({
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={finish}
-      onPointerCancel={() => setDrag(null)}
+      onPointerCancel={() => {
+        setDrag(null);
+        release();
+      }}
     >
       <defs>
         <linearGradient id={`${ids}-sheen`} x1="0" y1="0" x2="0.4" y2="1">

@@ -19,9 +19,11 @@ import { Board } from './components/Board';
 import { Logo } from './components/Logo';
 import { Mini } from './components/Mini';
 import { Results } from './components/Results';
+import { SoundToggle } from './components/SoundToggle';
 import { getJson } from './lib/api';
 import { journey } from './lib/journey';
 import { applyPalette } from './lib/theme';
+import { TICK_GAP_MS, listenForButtonTaps, sound, verdictFor } from './lib/sound';
 import { readView } from './lib/viewCache';
 
 const VERDICT: Record<Grade, string> = {
@@ -65,6 +67,18 @@ const Split = ({
   const grade = gradeOf(error);
   const shown = useCountUp(share);
   const settled = Math.abs(shown - share) < 0.05;
+
+  // A ticker roll while the numbers count up, then the verdict's own sound.
+  const lastTick = useRef(0);
+  useEffect(() => {
+    const now = performance.now();
+    if (settled || now - lastTick.current < TICK_GAP_MS) return;
+    lastTick.current = now;
+    sound.tick(shown / Math.max(share, 1));
+  }, [shown, share, settled]);
+  useEffect(() => {
+    if (settled) sound.verdict(verdictFor(error, grade));
+  }, [settled, error, grade]);
   return (
     <div className="panel">
       <p className={`split${settled ? ' landed' : ''}`} aria-live="polite">
@@ -281,15 +295,19 @@ const Game = () => {
         </span>
       </header>
 
-      <Board
-        key={`board-${index}`}
-        shape={shape}
-        cut={revealed ? cuts[index] : undefined}
-        split={revealed}
-        hint={index === 0 && !revealed}
-        label={`Shape ${index + 1} of ${SHAPES_PER_DAY}`}
-        {...(revealed ? {} : { onCut, onMiss: () => setMissed(true) })}
-      />
+      {/* Shapes never reach the corners, so the sound button can't cover anything to cut. */}
+      <div className="board-wrap">
+        <Board
+          key={`board-${index}`}
+          shape={shape}
+          cut={revealed ? cuts[index] : undefined}
+          split={revealed}
+          hint={index === 0 && !revealed}
+          label={`Shape ${index + 1} of ${SHAPES_PER_DAY}`}
+          {...(revealed ? {} : { onCut, onMiss: () => setMissed(true) })}
+        />
+        <SoundToggle />
+      </div>
 
       {revealed && currentShare !== undefined ? (
         <Split
@@ -316,6 +334,8 @@ const Game = () => {
     </main>
   );
 };
+
+listenForButtonTaps();
 
 const root = document.getElementById('root');
 if (root) {
