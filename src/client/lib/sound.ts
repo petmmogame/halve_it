@@ -112,11 +112,23 @@ export const verdictFor = (error: number, grade: Grade): Verdict => (error === 0
 /** At most one tick this often, however fast the numbers roll. */
 export const TICK_GAP_MS = 45;
 
-/** How loud the rubber-band hum is: under the other cues, since it lasts the whole drag. */
-export const STRETCH_LEVEL = 0.14;
+/** Dragging creaks once each time the line grows this much (board units), like a spring winding. */
+export const CREAK_STEP = 7;
 
-/** Rubber-band pitch for a drag of this length (board units, 0 to about 140). */
-export const stretchPitch = (length: number): number => 140 + Math.min(length, 140) * 3.2;
+/**
+ * Whether a drag that has reached `reached` steps creaks at this length, and
+ * the steps reached after it. Only lengthening creaks: easing off is silent.
+ */
+export const nextCreak = (reached: number, length: number): { creak: boolean; reached: number } => {
+  const step = Math.floor(length / CREAK_STEP);
+  return { creak: step > reached, reached: step };
+};
+
+/** One quiet creak of a spring under tension: higher and brighter as it tightens (0 to 1). */
+export const creakCue = (o: Output, tension: number): void => {
+  noise(o, 14, 600 + tension * 2400, 9, 0.5);
+  tone(o, 'sine', 240 + tension * 380, 220 + tension * 360, 28, 0.03);
+};
 
 /* ---------------------------------------------------------------- */
 /* Playing live                                                      */
@@ -174,35 +186,15 @@ export const sound = {
 };
 
 /**
- * The rubber-band hum while dragging a cut: starts on touch, follows the
- * drag's length, and fades out when the finger lifts.
+ * The spring winding while a cut is dragged: call the result with the line's
+ * length as it changes, and it creaks as the line grows.
  */
-export const startStretch = (): { update: (length: number) => void; stop: () => void } => {
-  const sound = output();
-  if (!sound) return { update: () => {}, stop: () => {} };
-  const { ctx, out } = sound;
-  const osc = ctx.createOscillator();
-  osc.type = 'triangle';
-  osc.frequency.value = stretchPitch(0);
-  // A slow wobble makes it sound springy rather than electronic.
-  const wobble = ctx.createOscillator();
-  wobble.frequency.value = 9;
-  const depth = ctx.createGain();
-  depth.gain.value = 6;
-  wobble.connect(depth).connect(osc.frequency);
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(STRETCH_LEVEL, ctx.currentTime + 0.05);
-  osc.connect(gain).connect(out);
-  osc.start();
-  wobble.start();
-  return {
-    update: (length) => osc.frequency.setTargetAtTime(stretchPitch(length), ctx.currentTime, 0.03),
-    stop: () => {
-      gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03);
-      osc.stop(ctx.currentTime + 0.2);
-      wobble.stop(ctx.currentTime + 0.2);
-    },
+export const startStretch = (): ((length: number) => void) => {
+  let reached = 0;
+  return (length) => {
+    const next = nextCreak(reached, length);
+    reached = next.reached;
+    if (next.creak) play((o) => creakCue(o, Math.min(length, 140) / 140));
   };
 };
 

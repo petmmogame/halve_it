@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { errorOf, gradeOf } from '../../shared/api';
-import { stretchPitch, verdictFor } from './sound';
+import { CREAK_STEP, nextCreak, verdictFor } from './sound';
 
 describe('verdict sounds', () => {
   const verdictOf = (share: number) => verdictFor(errorOf(share), gradeOf(errorOf(share)));
@@ -17,13 +17,24 @@ describe('verdict sounds', () => {
   });
 });
 
-describe('rubber-band stretch', () => {
-  it('rises in pitch as the line gets longer', () => {
-    expect(stretchPitch(40)).toBeGreaterThan(stretchPitch(10));
-    expect(stretchPitch(120)).toBeGreaterThan(stretchPitch(40));
+describe('spring creaks while dragging', () => {
+  /** Lengths a drag passes through, and which of them creak. */
+  const creaks = (lengths: number[]): boolean[] => {
+    let reached = 0;
+    return lengths.map((length) => {
+      const next = nextCreak(reached, length);
+      reached = next.reached;
+      return next.creak;
+    });
+  };
+
+  it('creaks once for each step the line grows', () => {
+    const s = CREAK_STEP;
+    expect(creaks([s * 0.5, s * 1.2, s * 1.6, s * 2.1])).toEqual([false, true, false, true]);
   });
 
-  it('stops rising past the longest line the board allows', () => {
-    expect(stretchPitch(500)).toBe(stretchPitch(140));
+  it('stays quiet while the line shortens, and creaks again when it grows back', () => {
+    const s = CREAK_STEP;
+    expect(creaks([s * 3.2, s * 2.1, s * 1.5, s * 2.4])).toEqual([true, false, false, true]);
   });
 });
