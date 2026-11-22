@@ -106,6 +106,12 @@ export const verdictCue = (o: Output, verdict: Verdict): void => {
   }
 };
 
+/** A soft party-popper pop: a puff of air and a low thump. Later pops sit a little lower. */
+export const popCue = (o: Output, index: number): void => {
+  noise(o, 30, 1100 - index * 120, 0.7, 0.55);
+  tone(o, 'sine', 240 - index * 25, 80, 110, 0.24);
+};
+
 /** The notes of a major pentatonic scale, which always sound happy together. */
 const PENTATONIC = [0, 2, 4, 7, 9];
 
@@ -202,6 +208,7 @@ export const sound = {
   tick: (progress: number) => play((o) => tickCue(o, progress)),
   verdict: (verdict: Verdict) => play((o) => verdictCue(o, verdict)),
   sparkle: () => play(sparkleCue),
+  pop: (index: number) => play((o) => popCue(o, index)),
 };
 
 /**
