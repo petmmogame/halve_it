@@ -3,16 +3,15 @@
  * into puzzle outlines by rendering each picture and tracing its silhouette.
  *
  * Usage: node <bundled emoji.mjs> <noto svg dir> <emoji-test.txt> <out.json> <report.json>
- * Needs Chrome and playwright-core (throwaway tooling, not a project dependency).
+ * Needs Chrome and playwright-core (see render.ts).
  * Sources: Noto Emoji images (Apache 2.0), https://github.com/googlefonts/noto-emoji (2D/svg);
  * names and groups from Unicode's emoji-test.txt.
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
-import { type Outline, type Rejection, keepPieces, problemWith, slug, toRings } from './outline';
+import { type Outline, type Rejection, problemWith, slug } from './outline';
 import { LEAVE_OUT, labelFor } from './emoji-curation';
-import { silhouettePieces } from './trace';
+import { openTracer } from './render';
 
 /** Unicode subgroups of things with a recognisable outline (not religious places or symbols). */
 const SUBGROUPS = new Set([
@@ -33,8 +32,6 @@ const SUBGROUPS = new Set([
  */
 const isVariant = (name: string): boolean =>
   name.includes(':') || /^(man|woman|men|women) /.test(name) || name.endsWith('facing right');
-
-const RENDER_SIZE = 384;
 
 type Emoji = { file: string; name: string; subgroup: string };
 
@@ -60,39 +57,18 @@ const wanted = readdirSync(svgDir)
   .map((file) => catalogue.get(file))
   .filter((e): e is Emoji => !!e && SUBGROUPS.has(e.subgroup) && !LEAVE_OUT.has(e.name) && !isVariant(e.name));
 
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
-const page = await browser.newPage();
-await page.setContent('<canvas width="384" height="384"></canvas>');
-
-/** Renders an SVG and returns its alpha channel, one byte per pixel. */
-const alphaOf = async (svg: string): Promise<Uint8Array> => {
-  const bytes: number[] = await page.evaluate(async ({ markup, size }) => {
-    const img = new Image();
-    img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(markup)))}`;
-    await img.decode();
-    const canvas = document.querySelector('canvas');
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) throw new Error('No canvas');
-    ctx.clearRect(0, 0, size, size);
-    ctx.drawImage(img, 0, 0, size, size);
-    const { data } = ctx.getImageData(0, 0, size, size);
-    return Array.from({ length: size * size }, (_, k) => data[k * 4 + 3] ?? 0);
-  }, { markup: svg, size: RENDER_SIZE });
-  return Uint8Array.from(bytes);
-};
-
+const tracer = await openTracer();
 const outlines: Outline[] = [];
 const rejected: Rejection[] = [];
 for (const emoji of wanted) {
   const id = `object-${slug(emoji.name)}`;
   const name = labelFor(emoji.name);
-  const pieces = silhouettePieces(await alphaOf(readFileSync(join(svgDir, emoji.file), 'utf8')), RENDER_SIZE);
-  const rings = toRings(keepPieces(pieces));
+  const rings = await tracer.trace(readFileSync(join(svgDir, emoji.file), 'utf8'));
   const problem = problemWith(rings);
   if (problem) rejected.push({ id, label: name, reason: problem });
   else outlines.push({ id, label: name, category: emoji.subgroup, rings });
 }
-await browser.close();
+await tracer.close();
 
 writeFileSync(outPath, JSON.stringify(outlines));
 writeFileSync(reportPath, JSON.stringify(rejected, null, 1));
