@@ -107,13 +107,16 @@ export const verdictCue = (o: Output, verdict: Verdict): void => {
 };
 
 /**
- * A snappy party-popper "pa": a short, bright burst of air with a crisp click
- * and a quick mid "pa" body, no low thump. Each pop is pitched a little differently.
+ * A small firework pop: a sharp crack, a short airy echo dying away, and a
+ * few faint crackles as the sparks spread. No musical tone, so it never
+ * sounds like a drum or a key press. Each pop sits slightly differently.
  */
 export const popCue = (o: Output, index: number): void => {
-  noise(o, 14, 2400 + index * 300, 0.9, 0.45);
-  noise(o, 5, 5200, 1, 0.18);
-  tone(o, 'triangle', 950 + index * 90, 520 + index * 50, 35, 0.05);
+  noise(o, 28, 1700 + index * 250, 0.5, 0.5);
+  noise(o, 320, 650 + index * 80, 0.6, 0.35);
+  for (let i = 0; i < 6; i++) {
+    noise(later(o, 70 + Math.random() * 300), 6, 4000 + Math.random() * 3000, 2, 0.12 + Math.random() * 0.12);
+  }
 };
 
 /** The notes of a major pentatonic scale, which always sound happy together. */
