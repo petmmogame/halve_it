@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 
 /** The house colours plus the grade colours, so the burst feels like the game's own. */
 const COLORS = ['#EFD9B4', '#B2C4FF', '#FF5A44', '#F2D75C', '#86DD97', '#F4EAD8'];
-const PIECES = 140;
-const LASTS_MS = 2800;
+const PIECES = 260;
+const LASTS_MS = 3800;
 /** Motion is tuned per 60 fps frame and scaled to the real frame time. */
 const FRAME_MS = 1000 / 60;
+const GRAVITY = 0.28;
+const DRAG = 0.988;
 
 type Piece = {
   x: number;
@@ -19,16 +21,21 @@ type Piece = {
   flutter: number;
 };
 
-/** Two bursts from the lower corners, angled up and in. */
+/**
+ * Two bursts from the lower corners, angled up and in. Speeds scale with the
+ * view, so on any screen the pieces reach the top and cross the middle.
+ */
 const launch = (width: number, height: number): Piece[] =>
   Array.from({ length: PIECES }, (_, i) => {
     const side = i % 2 === 0 ? 1 : -1;
+    // Enough upward speed to reach the top of the view, against gravity and drag.
+    const lift = Math.sqrt(2 * GRAVITY * height);
     return {
       x: side === 1 ? -8 : width + 8,
-      y: height * 0.75,
-      vx: side * (3 + Math.random() * 7),
-      vy: -(8 + Math.random() * 9),
-      size: 5 + Math.random() * 5,
+      y: height * 0.95,
+      vx: side * width * (0.004 + Math.random() * 0.018),
+      vy: -lift * (0.95 + Math.random() * 0.55),
+      size: 7 + Math.random() * 7,
       color: COLORS[i % COLORS.length] ?? '#EFD9B4',
       turn: Math.random() * Math.PI * 2,
       spin: (Math.random() - 0.5) * 0.3,
@@ -52,6 +59,8 @@ export const Confetti = () => {
     el.height = height * ratio;
     ctx.scale(ratio, ratio);
     const pieces = launch(width, height);
+    // Paper flutters down slowly: falling takes about two and a half seconds whatever the screen.
+    const maxFall = height / 150;
     const began = performance.now();
     let last = began;
     let frame = requestAnimationFrame(function draw(now) {
@@ -61,10 +70,11 @@ export const Confetti = () => {
       // Fade out over the last half second.
       ctx.globalAlpha = Math.min(1, (LASTS_MS - (now - began)) / 500);
       for (const p of pieces) {
-        p.vy += 0.28 * step;
-        p.vx *= 0.985 ** step;
-        p.vy *= 0.985 ** step;
-        p.x += p.vx * step;
+        p.vy += GRAVITY * step;
+        p.vx *= DRAG ** step;
+        p.vy *= DRAG ** step;
+        if (p.vy > maxFall) p.vy = maxFall;
+        p.x += (p.vx + Math.sin(p.flutter) * 0.8) * step;
         p.y += p.vy * step;
         p.turn += p.spin * step;
         p.flutter += 0.18 * step;

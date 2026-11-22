@@ -107,7 +107,7 @@ export const verdictCue = (o: Output, verdict: Verdict): void => {
 };
 
 /** How long the crowd cheers for a top-three finish. */
-const CHEER_MS = 2000;
+const CHEER_MS = 3000;
 
 /** The murmur of a crowd: noise shaped like voices, swelling in and fading away. */
 const crowdRoar = ({ ctx, out, at }: Output): void => {
@@ -125,7 +125,7 @@ const crowdRoar = ({ ctx, out, at }: Output): void => {
   const end = at + CHEER_MS / 1000;
   gain.gain.setValueAtTime(0.0001, at);
   gain.gain.exponentialRampToValueAtTime(0.22, at + 0.25);
-  gain.gain.setValueAtTime(0.22, at + 0.9);
+  gain.gain.setValueAtTime(0.22, at + 1.8);
   gain.gain.exponentialRampToValueAtTime(0.0001, end);
   source.connect(voices).connect(gain).connect(out);
   source.start(at);
@@ -137,13 +137,13 @@ const crowdRoar = ({ ctx, out, at }: Output): void => {
  */
 export const cheerCue = (o: Output): void => {
   crowdRoar(o);
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 105; i++) {
     // Claps bunch up early and thin out as the applause dies down.
     const when = (Math.random() ** 1.6 * CHEER_MS * 0.9) / 1000;
     const fade = 1 - when / (CHEER_MS / 1000);
     noise({ ...o, at: o.at + when }, 14, 900 + Math.random() * 1500, 1.4, (0.5 + Math.random() * 0.6) * fade);
   }
-  [0.15, 0.45, 0.8].forEach((when, i) => {
+  [0.15, 0.45, 0.8, 1.4].forEach((when, i) => {
     const pitch = 820 + i * 140;
     tone({ ...o, at: o.at + when }, 'sine', pitch, pitch * 1.6, 320, 0.05);
   });
