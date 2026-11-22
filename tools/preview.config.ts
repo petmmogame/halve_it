@@ -1,14 +1,26 @@
 /**
  * Local preview of the game's pages with made-up data, for checking visuals
  * without a Reddit playtest. Run: npx vite --config tools/preview.config.ts
- * Pick a scenario with ?state=fresh | partway (two shapes cut) | podium (four cut,
- * and the last cut lands in second place) | played | huge (a million-player day).
+ * Pick a scenario with ?state=fresh | partway (two shapes cut) | podium (four
+ * good cuts made, so a decent last cut reaches the top three) | played | huge
+ * (a million-player day). Your cuts are scored for real and ranked against a
+ * made-up field whose top three a good round can beat.
  */
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
-import { type CutRequest, type CutResponse, type DayResult, type InitResponse, type ResultsResponse, puzzleNumber } from '../src/shared/api';
-import { leftShare, roundedShape } from '../src/shared/geometry';
+import {
+  type CutRequest,
+  type CutResponse,
+  type DayResult,
+  type InitResponse,
+  type LeaderRow,
+  type ResultsResponse,
+  type SubmitRequest,
+  puzzleNumber,
+  totalError,
+} from '../src/shared/api';
+import { type Cut, cutShare, halvingCut, roundedShape } from '../src/shared/geometry';
 import { shapesForDate } from '../src/shared/shapes';
 import { shapeLabel } from '../src/shared/outlines';
 
@@ -22,22 +34,49 @@ const scenario = (referer: string | undefined): string => {
   }
 };
 
-const playedResult = () => {
-  const shapes = shapesForDate(DATE);
-  const offsets = [0.6, 1.8, -2.2, 3.4, -5.1];
-  const cuts = shapes.map((_, i): [number, number, number, number] => [
-    12,
-    50 + (offsets[i] ?? 0) * 2 + i * 3,
-    88,
-    50 - i * 4,
-  ]);
-  const shares = shapes.map((shape, i) => {
+const SHAPES = shapesForDate(DATE);
+
+/** Scores cuts the way the server does. */
+const scoreCuts = (cuts: Cut[]): DayResult => {
+  const shares = SHAPES.map((shape, i) => {
     const cut = cuts[i];
-    return cut ? Math.round(leftShare(shape, cut) * 10) / 10 : 50;
+    return (cut && cutShare(shape, cut)) ?? 50;
   });
-  const total = Math.round(shares.reduce((s, x) => s + Math.abs(50 - x), 0) * 10) / 10;
-  return { cuts, shares, total, shared: false };
+  return { cuts, shares, total: totalError(shares), shared: false };
 };
+
+/** A good player's cuts, each landing a little off a perfect half. */
+const SAMPLE_SHARES = [50.4, 49.5, 50.8, 50.3, 47.6];
+const sampleCuts = (): Cut[] => SHAPES.map((shape, i) => halvingCut(shape, 0.4 + i * 0.7, SAMPLE_SHARES[i] ?? 50));
+
+/** Made-up players: a top three a decent round (2–3 off per shape) can beat, then a crowd who did worse. */
+const RIVALS: LeaderRow[] = [
+  { name: 'SanctuaryZ', total: 9.8 },
+  { name: 'quietgeometry', total: 13.5 },
+  { name: 'knife_steady', total: 17.2 },
+];
+const CROWD = Array.from({ length: 125 }, (_, i) => 18 + i * 0.25);
+
+/** Ranks a result among the made-up players, as the server would. */
+const rankAmongRivals = (r: DayResult) => {
+  const others = [...RIVALS.map((row) => row.total), ...CROWD];
+  const better = others.filter((total) => total < r.total).length;
+  const players = others.length + 1;
+  return {
+    rank: better + 1,
+    players,
+    average: Math.round(((others.reduce((sum, t) => sum + t, 0) + r.total) / players) * 10) / 10,
+    top: [...RIVALS, { name: 'PetMMO', total: r.total }].sort((a, b) => a.total - b.total).slice(0, 3),
+    sharperThan: Math.round(((others.length - better) / others.length) * 100),
+  };
+};
+
+const readBody = (req: NodeJS.ReadableStream): Promise<string> =>
+  new Promise((done) => {
+    let raw = '';
+    req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
+    req.on('end', () => done(raw));
+  });
 
 const mockApi = (): Plugin => ({
   name: 'halve-it-mock-api',
@@ -46,7 +85,7 @@ const mockApi = (): Plugin => ({
       if (!req.url?.startsWith('/api/')) return next();
       const state = scenario(req.headers.referer);
       const played = state === 'played' || state === 'huge';
-      const result = played ? playedResult() : null;
+      const result = played ? scoreCuts(sampleCuts()) : null;
       // A short delay like a real network, so what draws before data arrives is visible.
       const send = (body: unknown) => {
         setTimeout(() => {
@@ -56,17 +95,12 @@ const mockApi = (): Plugin => ({
       };
       const resultsFor = (r: DayResult): ResultsResponse => ({
         result: r,
-        rank: state === 'huge' ? 938_300 : state === 'podium' ? 2 : 23,
-        players: state === 'huge' ? 1_000_002 : 128,
-        average: 11.4,
         streak: 4,
-        top: [
-          { name: 'SanctuaryZ', total: 2.1 },
-          state === 'podium' ? { name: 'PetMMO', total: r.total } : { name: 'quietgeometry', total: 3.4 },
-          { name: 'knife_steady', total: 3.9 },
-        ],
-        sharperThan: 82,
         joined: false,
+        // The huge day keeps fixed numbers, to check how very large ones fit.
+        ...(state === 'huge'
+          ? { rank: 938_300, players: 1_000_002, average: 11.4, top: RIVALS, sharperThan: 6 }
+          : rankAmongRivals(r)),
       });
       if (req.url.startsWith('/api/init')) {
         const init: InitResponse = {
@@ -77,7 +111,7 @@ const mockApi = (): Plugin => ({
           live: true,
           username: 'PetMMO',
           result,
-          progress: playedResult().cuts.slice(0, state === 'partway' ? 2 : state === 'podium' ? 4 : 0),
+          progress: sampleCuts().slice(0, state === 'partway' ? 2 : state === 'podium' ? 4 : 0),
           streak: played ? 4 : 3,
           players: 128,
           results: result ? resultsFor(result) : null,
@@ -86,9 +120,7 @@ const mockApi = (): Plugin => ({
       }
       if (req.url.startsWith('/api/cut')) {
         // Echo the cut back, as the server does for a shape's first cut.
-        let raw = '';
-        req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
-        req.on('end', () => {
+        void readBody(req).then((raw) => {
           const body: CutRequest = JSON.parse(raw);
           const reply: CutResponse = { cut: body.cut };
           send(reply);
@@ -96,7 +128,12 @@ const mockApi = (): Plugin => ({
         return;
       }
       if (req.url.startsWith('/api/submit')) {
-        return send(resultsFor(result ?? playedResult()));
+        // Score the cuts the player actually made.
+        void readBody(req).then((raw) => {
+          const body: SubmitRequest = JSON.parse(raw);
+          send(resultsFor(scoreCuts(body.cuts)));
+        });
+        return;
       }
       return send({ status: 'ok' });
     });
