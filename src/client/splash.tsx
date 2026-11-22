@@ -11,6 +11,7 @@ import { getJson } from './lib/api';
 import { readPostPreview } from './lib/postPreview';
 import { reportProblem } from './lib/report';
 import { applyPalette } from './lib/theme';
+import { listenForButtonTaps } from './lib/sound';
 import { readView, saveView } from './lib/viewCache';
 
 const Splash = () => {
@@ -107,6 +108,8 @@ const Splash = () => {
     </main>
   );
 };
+
+listenForButtonTaps();
 
 const root = document.getElementById('root');
 if (root) {

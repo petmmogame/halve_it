@@ -1,26 +1,7 @@
 import { type Pt, type Ring, type Shape, leftShare, ringArea, shapeArea } from './geometry';
+import { type Outline, outlinesForDay } from './outlines';
+import { type Rng, hashString, mulberry32, shuffled } from './random';
 import { CLASSIC_SILHOUETTES, SILHOUETTES } from './silhouettes';
-
-type Rng = () => number;
-
-const hashString = (text: string): number => {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-};
-
-const mulberry32 = (seed: number): Rng => {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
 
 const TAU = Math.PI * 2;
 const between = (rng: Rng, lo: number, hi: number): number => lo + rng() * (hi - lo);
@@ -352,7 +333,7 @@ const spiral = (rng: Rng): Ring[] => {
 };
 
 /** Rotates, then fits the shape into the middle of the 100x100 board. */
-const fit = (rings: Ring[], rotation: number): Ring[] => {
+export const fit = (rings: Ring[], rotation: number): Ring[] => {
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
   const turned = rings.map((r) => ({
@@ -568,6 +549,14 @@ const QUALITY = {
   minGap: 4,
 };
 
+type Quality = typeof QUALITY;
+
+/**
+ * Looser limits for real-world outlines (countries, objects). A coastline or a
+ * guitar neck is never the unfair sliver the default limits guard against.
+ */
+export const OUTLINE_QUALITY: Quality = { ...QUALITY, minThickness: 6, minAspect: 0.4 };
+
 const inside = (p: Pt, ring: readonly Pt[]): boolean => {
   let hit = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -612,40 +601,40 @@ const distanceToSegment = (p: Pt, a: Pt, b: Pt): number => {
 };
 
 /** Rejects shapes that would look absurd or be unfair: slivers, crumbs, paper-thin rims. */
-export const isWellFormed = (shape: Shape): boolean => {
+export const isWellFormed = (shape: Shape, limits: Quality = QUALITY): boolean => {
   const total = shapeArea(shape);
-  if (total < QUALITY.minArea) return false;
+  if (total < limits.minArea) return false;
 
   const solids = shape.rings.filter((r) => !r.hole);
   const holes = shape.rings.filter((r) => r.hole);
   for (const ring of solids) {
     const area = ringArea(ring.pts);
-    if ((2 * area) / perimeter(ring.pts) < QUALITY.minThickness) return false;
-    if (solids.length > 1 && area / total < QUALITY.minPieceShare / solids.length) return false;
+    if ((2 * area) / perimeter(ring.pts) < limits.minThickness) return false;
+    if (solids.length > 1 && area / total < limits.minPieceShare / solids.length) return false;
   }
 
   const xs = shape.rings.flatMap((r) => r.pts.map((p) => p[0]));
   const ys = shape.rings.flatMap((r) => r.pts.map((p) => p[1]));
   const w = Math.max(...xs) - Math.min(...xs);
   const h = Math.max(...ys) - Math.min(...ys);
-  if (Math.min(w, h) / Math.max(w, h) < QUALITY.minAspect) return false;
+  if (Math.min(w, h) / Math.max(w, h) < limits.minAspect) return false;
 
   // Separate pieces must not overlap or nearly touch.
   for (let i = 0; i < solids.length; i++) {
     for (let j = i + 1; j < solids.length; j++) {
       const a = solids[i];
       const b = solids[j];
-      if (a && b && !apart(a.pts, b.pts, QUALITY.minGap)) return false;
+      if (a && b && !apart(a.pts, b.pts, limits.minGap)) return false;
     }
   }
 
   for (const [i, hole] of holes.entries()) {
     // A hole must sit wholly inside one piece, with a sturdy rim all round.
     const host = solids.find((solid) => hole.pts.every((p) => inside(p, solid.pts)));
-    if (!host || gapBetween(hole.pts, host.pts) < QUALITY.minRim) return false;
+    if (!host || gapBetween(hole.pts, host.pts) < limits.minRim) return false;
     // Holes must not overlap or nearly touch each other.
     for (const other of holes.slice(i + 1)) {
-      if (!apart(hole.pts, other.pts, QUALITY.minRim)) return false;
+      if (!apart(hole.pts, other.pts, limits.minRim)) return false;
     }
   }
   return true;
@@ -655,15 +644,19 @@ export const isWellFormed = (shape: Shape): boolean => {
 const LAST_LEGACY_DATE = '2026-11-17';
 /** Puzzles up to this date were played with the second generator (v2). */
 const LAST_V2_DATE = '2026-11-19';
+/** Puzzles up to this date were played with the third generator (v3); outlines start the day after. */
+const LAST_V3_DATE = '2026-11-22';
+const FIRST_V4_DATE = '2026-11-23';
 
 /**
- * The five shapes for a date (YYYY-MM-DD). Same for every player. Each slot
- * uses a different family, and the round always runs from easiest to hardest.
+ * The five shapes for a date (YYYY-MM-DD). Same for every player, and the
+ * round always runs from easiest to hardest.
  */
 export const shapesForDate = (date: string): Shape[] => {
   if (date <= LAST_LEGACY_DATE) return legacyShapesForDate(date);
   if (date <= LAST_V2_DATE) return v2ShapesForDate(date);
-  return v3ShapesForDate(date);
+  if (date <= LAST_V3_DATE) return v3ShapesForDate(date);
+  return v4ShapesForDate(date);
 };
 
 /** The difficulty measure a given day's puzzle was built with. */
@@ -758,18 +751,6 @@ const FIRST_PUZZLE = '2026-11-17';
 const DAY_MS = 86_400_000;
 const dayIndex = (date: string): number =>
   Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${FIRST_PUZZLE}T00:00:00Z`)) / DAY_MS);
-
-const shuffled = <T>(items: readonly T[], seed: string): T[] => {
-  const rng = mulberry32(hashString(seed));
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    const a = out[i] as T;
-    out[i] = out[j] as T;
-    out[j] = a;
-  }
-  return out;
-};
 
 /**
  * A "shuffle bag": every item comes up once, in shuffled order, before any
@@ -905,4 +886,26 @@ const v3ShapesForDate = (date: string): Shape[] => {
     picked[slot] = choose(slot, picked[slot - 1]?.score ?? opener.score, finale.score);
   }
   return picked.sort((a, b) => a.score - b.score).map((p) => p.shape);
+};
+
+/** An outline placed on the board, tilted a little unless the tilt would make it unfair. */
+const placeOutline = (outline: Outline, rng: Rng): Shape => {
+  const tilted: Shape = { kind: 'outline', name: outline.id, rings: fit(outline.rings, between(rng, -0.25, 0.25)) };
+  if (isWellFormed(tilted, OUTLINE_QUALITY)) return tilted;
+  return { kind: 'outline', name: outline.id, rings: fit(outline.rings, 0) };
+};
+
+/**
+ * The fourth generator: five recognisable outlines a day (see outlines.ts for
+ * how they're dealt), ordered from easiest to hardest.
+ */
+const v4ShapesForDate = (date: string): Shape[] => {
+  const rng = mulberry32(hashString(`v4:${date}`));
+  return outlinesForDay(dayIndex(date) - dayIndex(FIRST_V4_DATE))
+    .map((outline) => {
+      const shape = placeOutline(outline, rng);
+      return { shape, score: difficultyV3(shape) };
+    })
+    .sort((a, b) => a.score - b.score)
+    .map((placed) => placed.shape);
 };

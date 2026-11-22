@@ -19,9 +19,11 @@ import { Board } from './components/Board';
 import { Logo } from './components/Logo';
 import { Mini } from './components/Mini';
 import { Results } from './components/Results';
+import { SoundToggle } from './components/SoundToggle';
 import { getJson } from './lib/api';
 import { journey } from './lib/journey';
 import { applyPalette } from './lib/theme';
+import { TICK_GAP_MS, listenForButtonTaps, sound, verdictFor } from './lib/sound';
 import { readView } from './lib/viewCache';
 
 const VERDICT: Record<Grade, string> = {
@@ -65,6 +67,18 @@ const Split = ({
   const grade = gradeOf(error);
   const shown = useCountUp(share);
   const settled = Math.abs(shown - share) < 0.05;
+
+  // A ticker roll while the numbers count up, then the verdict's own sound.
+  const lastTick = useRef(0);
+  useEffect(() => {
+    const now = performance.now();
+    if (settled || now - lastTick.current < TICK_GAP_MS) return;
+    lastTick.current = now;
+    sound.tick(shown / Math.max(share, 1));
+  }, [shown, share, settled]);
+  useEffect(() => {
+    if (settled) sound.verdict(verdictFor(error, grade));
+  }, [settled, error, grade]);
   return (
     <div className="panel">
       <p className={`split${settled ? ' landed' : ''}`} aria-live="polite">
@@ -115,6 +129,8 @@ const Game = () => {
   const [missed, setMissed] = useState(false);
   const [results, setResults] = useState<ResultsResponse | null>(cached?.result ? cached.results : null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Set when this visit scored the round, so the card can celebrate a top-three place once.
+  const [justFinished, setJustFinished] = useState(false);
   const [save, setSave] = useState<SaveState>('saved');
   // Once the player has cut, the server judges each cut as it is saved, so a
   // late answer from /api/init must not reset the board under them.
@@ -135,6 +151,7 @@ const Game = () => {
           setCuts(data.progress);
           setPhase({ name: 'results' });
           setResults(await getJson<ResultsResponse>('/api/submit', { cuts: data.progress }));
+          setJustFinished(true);
         } else if (!cutSinceOpen.current) {
           // Pick up a round left part-way: cuts already made stand.
           setCuts(data.progress);
@@ -166,6 +183,7 @@ const Game = () => {
       const body: SubmitRequest = { cuts: all };
       const saved = await getJson<ResultsResponse>('/api/submit', body);
       setResults(saved);
+      setJustFinished(true);
       journey.finish(saved.result.total);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Could not save your cuts');
@@ -211,7 +229,7 @@ const Game = () => {
   }
 
   if (phase.name === 'results') {
-    if (results) return <Results init={init} shapes={shapes} data={results} />;
+    if (results) return <Results init={init} shapes={shapes} data={results} celebrate={justFinished} />;
     return (
       <main className="screen centered">
         <p className="caption">{submitError ?? 'Comparing your cuts…'}</p>
@@ -281,15 +299,19 @@ const Game = () => {
         </span>
       </header>
 
-      <Board
-        key={`board-${index}`}
-        shape={shape}
-        cut={revealed ? cuts[index] : undefined}
-        split={revealed}
-        hint={index === 0 && !revealed}
-        label={`Shape ${index + 1} of ${SHAPES_PER_DAY}`}
-        {...(revealed ? {} : { onCut, onMiss: () => setMissed(true) })}
-      />
+      {/* Shapes never reach the corners, so the sound button can't cover anything to cut. */}
+      <div className="board-wrap">
+        <Board
+          key={`board-${index}`}
+          shape={shape}
+          cut={revealed ? cuts[index] : undefined}
+          split={revealed}
+          hint={index === 0 && !revealed}
+          label={`Shape ${index + 1} of ${SHAPES_PER_DAY}`}
+          {...(revealed ? {} : { onCut, onMiss: () => setMissed(true) })}
+        />
+        <SoundToggle />
+      </div>
 
       {revealed && currentShare !== undefined ? (
         <Split
@@ -316,6 +338,8 @@ const Game = () => {
     </main>
   );
 };
+
+listenForButtonTaps();
 
 const root = document.getElementById('root');
 if (root) {

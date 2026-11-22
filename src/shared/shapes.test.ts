@@ -3,11 +3,16 @@ import { FIRST_DATE, addDays, puzzleNumber } from './api';
 import { type Cut, type Shape, leftShare, shapeArea } from './geometry';
 import { createHash } from 'node:crypto';
 import { SHAPES_PER_DAY } from './api';
-import { difficultyForDate, isWellFormed, shapesForDate } from './shapes';
-import { SILHOUETTES } from './silhouettes';
+import { OUTLINES, RETURN_AFTER_DAYS, shapeLabel } from './outlines';
+import { OUTLINE_QUALITY, difficultyForDate, isWellFormed, shapesForDate } from './shapes';
 
 const DAYS = 400;
 const dates = Array.from({ length: DAYS }, (_, d) => addDays(FIRST_DATE, d + 1));
+/** From this day every puzzle is five outlines (the fourth generator). */
+const FIRST_OUTLINE_DATE = '2026-11-23';
+/** Days after #1 made by the shape-family generators (v1–v3), all played and fingerprinted. */
+const familyDates = dates.filter((date) => date < FIRST_OUTLINE_DATE);
+const limitsFor = (date: string) => (date < FIRST_OUTLINE_DATE ? undefined : OUTLINE_QUALITY);
 
 describe('geometry', () => {
   const square: Shape = {
@@ -67,7 +72,11 @@ describe('daily shapes', () => {
       '2026-11-17': 'e911a5127edd',
       '2026-11-18': '84cd7e15cf58',
       '2026-11-19': '8247bfa63f06',
+      '2026-11-20': 'd83b7e1652d0',
+      '2026-11-21': 'b746385db43f',
+      '2026-11-22': 'fdcd4c3fbd98',
     };
+    expect(Object.keys(played)).toEqual([FIRST_DATE, ...familyDates]);
     for (const [date, fingerprint] of Object.entries(played)) {
       const hash = createHash('sha1').update(JSON.stringify(shapesForDate(date))).digest('hex');
       expect(hash.slice(0, 12), date).toBe(fingerprint);
@@ -122,8 +131,8 @@ describe('daily shapes', () => {
   });
 
   it('opens gently and ends hard', () => {
-    const first = dates.map((date) => difficultyForDate(date, shapesForDate(date)[0]!));
-    const last = dates.map((date) => difficultyForDate(date, shapesForDate(date)[SHAPES_PER_DAY - 1]!));
+    const first = familyDates.map((date) => difficultyForDate(date, shapesForDate(date)[0]!));
+    const last = familyDates.map((date) => difficultyForDate(date, shapesForDate(date)[SHAPES_PER_DAY - 1]!));
     // The newer score rates concave outlines higher, so an opener may reach a little over 5.
     expect(Math.max(...first)).toBeLessThan(6);
     expect(Math.min(...last)).toBeGreaterThan(9);
@@ -132,7 +141,7 @@ describe('daily shapes', () => {
   it('only ever serves well-formed shapes', () => {
     for (const date of dates) {
       for (const shape of shapesForDate(date)) {
-        expect(isWellFormed(shape), `${date} ${shape.kind}`).toBe(true);
+        expect(isWellFormed(shape, limitsFor(date)), `${date} ${shape.kind}`).toBe(true);
       }
     }
   });
@@ -144,65 +153,62 @@ describe('daily shapes', () => {
     }
   });
 
-  it('brings in the newer families regularly', () => {
-    const kinds = new Set(dates.flatMap((date) => shapesForDate(date).map((s) => s.kind)));
-    for (const kind of ['framed', 'framed2', 'cluster', 'silhouette', 'comb', 'spiral']) {
-      expect(kinds.has(kind), kind).toBe(true);
-    }
-  });
-
-  it('can draw every silhouette', () => {
-    const names = new Set(
-      dates.flatMap((date) => shapesForDate(date).flatMap((s) => (s.name ? [s.name] : [])))
-    );
-    expect(names.size).toBe(SILHOUETTES.length);
-  });
-
-  it('varies the opening shape family', () => {
-    const openers = new Set(dates.map((date) => shapesForDate(date)[0]?.kind));
-    expect(openers.size).toBeGreaterThanOrEqual(3);
-  });
-
   it('never repeats a shape family within a day', () => {
-    for (const date of dates) {
+    for (const date of familyDates) {
       const families = shapesForDate(date).map((s) => (s.kind === 'framed2' ? 'framed' : s.kind));
       expect(new Set(families).size, date).toBe(SHAPES_PER_DAY);
     }
   });
 });
 
-describe('variety from day to day (puzzles from 2026-11-20)', () => {
-  const DAYS = 300;
-  const newDates = Array.from({ length: DAYS }, (_, d) => addDays('2026-11-20', d));
-  const rounds = newDates.map((date) => shapesForDate(date));
-  const label = (s: Shape) => s.name ?? s.kind;
+describe(`outline puzzles (from ${FIRST_OUTLINE_DATE})`, () => {
+  const DAYS = 3000;
+  const outlineDates = Array.from({ length: DAYS }, (_, d) => addDays(FIRST_OUTLINE_DATE, d));
+  const rounds = outlineDates.map((date) => shapesForDate(date));
+  const byId = new Map(OUTLINES.map((o) => [o.id, o]));
+  const outlineOf = (shape: Shape) => {
+    const outline = byId.get(shape.name ?? '');
+    if (!outline) throw new Error(`${shape.name} is not in the outline pool`);
+    return outline;
+  };
 
-  it('never ends on the same shape two days running', () => {
-    for (let i = 1; i < DAYS; i++) {
-      expect(label(rounds[i]![SHAPES_PER_DAY - 1]!), newDates[i]).not.toBe(label(rounds[i - 1]![SHAPES_PER_DAY - 1]!));
-    }
-  });
-
-  it('never opens with the same shape two days running', () => {
-    for (let i = 1; i < DAYS; i++) {
-      expect(label(rounds[i]![0]!), newDates[i]).not.toBe(label(rounds[i - 1]![0]!));
-    }
-  });
-
-  it('has exactly one silhouette a day, and none returns within two weeks', () => {
-    const lastSeen = new Map<string, number>();
+  it('deals five different outlines a day, each with a name to show', () => {
     rounds.forEach((round, i) => {
-      const named = round.filter((s) => s.name);
-      expect(named, newDates[i]).toHaveLength(1);
-      const name = named[0]?.name ?? '';
-      const previous = lastSeen.get(name);
-      if (previous !== undefined) expect(i - previous, `${name} on ${newDates[i]}`).toBeGreaterThanOrEqual(14);
-      lastSeen.set(name, i);
+      expect(new Set(round.map((s) => s.name)).size, outlineDates[i]).toBe(SHAPES_PER_DAY);
+      for (const shape of round) expect(shapeLabel(shape), `${shape.name}`).toBe(outlineOf(shape).label);
     });
   });
 
-  it('shows every silhouette within two cycles', () => {
-    const seen = new Set(rounds.slice(0, SILHOUETTES.length * 2).flatMap((r) => r.flatMap((s) => (s.name ? [s.name] : []))));
-    expect(seen.size).toBe(SILHOUETTES.length);
+  it('takes at most one outline from each category a day', () => {
+    rounds.forEach((round, i) => {
+      expect(new Set(round.map((s) => outlineOf(s).category)).size, outlineDates[i]).toBe(SHAPES_PER_DAY);
+    });
+  });
+
+  it('never puts look-alikes on the same day', () => {
+    rounds.forEach((round, i) => {
+      for (const shape of round) {
+        const alike = outlineOf(shape).alike;
+        for (const other of round) expect(alike, `${shape.name} on ${outlineDates[i]}`).not.toContain(other.name);
+      }
+    });
+  });
+
+  it('never brings an outline back within 30 days', () => {
+    expect(RETURN_AFTER_DAYS).toBeGreaterThan(30);
+    const lastSeen = new Map<string, number>();
+    rounds.forEach((round, i) => {
+      for (const shape of round) {
+        const id = shape.name ?? '';
+        const previous = lastSeen.get(id);
+        if (previous !== undefined) expect(i - previous, `${id} on ${outlineDates[i]}`).toBeGreaterThan(30);
+        lastSeen.set(id, i);
+      }
+    });
+  });
+
+  it('uses the whole pool, every outline within a year and a half', () => {
+    const seen = new Set(rounds.slice(0, 550).flatMap((round) => round.map((s) => s.name)));
+    expect(seen.size).toBe(OUTLINES.length);
   });
 });
