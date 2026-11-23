@@ -1424,18 +1424,26 @@ button:focus-visible {
   overflow: hidden;
 }
 
-/* A slow glow drifts across the Join pill, rests, and drifts again. */
-.join strong::after {
+/*
+ * A slow glow drifts across the Join pill and the Start cutting button,
+ * rests, and drifts again, to draw the eye to them.
+ */
+.join strong::after,
+.glow-sweep::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, transparent, rgb(255 230 255 / 0.45), transparent);
   transform: translateX(-100%);
   pointer-events: none;
-  animation: join-glow 3.6s ease-in-out 1.5s infinite;
+  animation: glow-sweep 3.6s ease-in-out 1.5s infinite;
 }
 
-@keyframes join-glow {
+.glow-sweep {
+  overflow: hidden;
+}
+
+@keyframes glow-sweep {
   0% {
     transform: translateX(-100%);
   }

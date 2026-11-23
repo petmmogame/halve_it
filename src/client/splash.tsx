@@ -95,7 +95,7 @@ const Splash = () => {
           )}
           {init && init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
         </ul>
-        <button className="cta" onClick={open}>
+        <button className="cta glow-sweep" onClick={open}>
           {startLabel}
           <svg viewBox="0 0 24 24" aria-hidden="true" className="cta-icon">
             <path d="M5 12h13M13 6l6 6-6 6" />
