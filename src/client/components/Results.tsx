@@ -115,8 +115,11 @@ export const Results = ({ init, shapes, data, celebrate = false }: ResultsProps)
           {init.live ? '' : ' · past puzzle'}
         </p>
         <h1 className="total">
-          <span className="total-label">Off by</span> {formatPct(result.total)}
-          <span className="total-unit">%</span>
+          <span className="total-label">Off by</span>{' '}
+          <span className="total-score">
+            {formatPct(result.total)}
+            <span className="total-unit">%</span>
+          </span>
         </h1>
         <p className="verdict-line">{verdict}</p>
 

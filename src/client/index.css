@@ -1133,10 +1133,44 @@ button:focus-visible {
   line-height: 1;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+}
+
+/* The gradient sits on each part, so the shaking score keeps it when it moves. */
+.total-label,
+.total-score {
   background: linear-gradient(180deg, #fff 10%, var(--paper-b) 95%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* The score gives a quick shake, rests for two seconds, and shakes again. */
+.total-score {
+  display: inline-block;
+  animation: score-shake 2.6s ease-in-out 0.9s infinite;
+}
+
+@keyframes score-shake {
+  0%,
+  24%,
+  100% {
+    transform: none;
+  }
+  4% {
+    transform: translateX(-3px) rotate(-4deg);
+  }
+  8% {
+    transform: translateX(3px) rotate(4deg);
+  }
+  12% {
+    transform: translateX(-3px) rotate(-3deg);
+  }
+  16% {
+    transform: translateX(2px) rotate(2deg);
+  }
+  20% {
+    transform: translateX(-1px) rotate(-1deg);
+  }
 }
 
 .total-label {
@@ -1247,6 +1281,29 @@ button:focus-visible {
   font-weight: 800;
 }
 
+/* As the card appears, first, second and third pop out in turn and settle back. */
+.podium li.medal {
+  animation: medal-pop 0.45s var(--ease-pop) both;
+}
+
+.podium li.medal:nth-child(1) {
+  animation-delay: 0.45s;
+}
+
+.podium li.medal:nth-child(2) {
+  animation-delay: 0.65s;
+}
+
+.podium li.medal:nth-child(3) {
+  animation-delay: 0.85s;
+}
+
+@keyframes medal-pop {
+  50% {
+    transform: scale(1.07);
+  }
+}
+
 .podium li.medal:not(.me) {
   background: linear-gradient(90deg, color-mix(in srgb, var(--metal) 16%, transparent), rgb(150 170 255 / 0.05) 70%);
 }
@@ -1283,6 +1340,32 @@ button:focus-visible {
 
 .podium li.me .place {
   color: #fff;
+}
+
+/* A soft light sweeps across your own row, rests, and sweeps again. */
+.podium li.me {
+  position: relative;
+  overflow: hidden;
+}
+
+.podium li.me::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 210 255 / 0.38), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
+  animation: me-sweep 3.4s ease-in-out 1.2s infinite;
+}
+
+@keyframes me-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  38%,
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .place {
