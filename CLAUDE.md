@@ -11,8 +11,8 @@ Guidance for AI coding agents working in this repository. Follow it unless the u
 - **Key directories:**
   - `src/client/` — the web views. `splash.tsx` is the inline post in the feed; `game.tsx` is the expanded game. Components in `components/`, small client helpers in `lib/`.
   - `src/server/` — `index.ts` wires routes; `routes/api.ts` (client calls under `/api`), `routes/menu.ts` and `routes/triggers.ts` (under `/internal`); `core/post.ts` (daily posts, results thread) and `core/store.ts` (all Redis access).
-  - `src/shared/` — code used by both: `geometry.ts`, `shapes.ts` (the daily generator), `silhouettes.ts` and `silhouettes-extra.ts`, `api.ts` (types and formatting), `theme.ts`.
-  - `tools/` — `preview.config.ts` (local preview with fake data), `dev-config.mjs` + `testing-menu.json` (dev-only menu items), `brand/` (banner and catalog art generators).
+  - `src/shared/` — code used by both: `geometry.ts`, `shapes.ts` (the daily generator), `outlines.ts` + `outlines.json` (the outline pool and its daily schedule, server only), `silhouettes.ts` and `silhouettes-extra.ts` (older generators), `random.ts`, `api.ts` (types and formatting), `theme.ts`.
+  - `tools/` — `preview.config.ts` (local preview with fake data), `dev-config.mjs` + `testing-menu.json` (dev-only menu items), `brand/` (banner and catalog art generators), `silhouettes/` (builds `outlines.json` from Natural Earth and Noto Emoji; needs Chrome and playwright-core from the scratchpad).
   - `assets/brand/` — icon, banner, catalog art and video.
 
 ## Commands
@@ -102,9 +102,10 @@ npm run dev             # playtest on r/halve_it_dev (generates devvit.dev.json 
 
 ### Puzzles already played must never change
 - Shapes are generated from the date on the server, saved the first time a date is needed (`puzzle:<date>` in Redis, kept without expiry; it is not player data) and sent to the browser with `/api/init`. The browser never runs the generator. A saved day can no longer change, but days not yet saved (on either subreddit) are still generated from the code, so any change to a generator's code, random-number order, builders or silhouette lists **changes past puzzles** and breaks saved results.
-- `shapesForDate` dispatches by date: the legacy generator (up to 2026-11-17), v2 (up to 2026-11-19) and v3 (from 2026-11-20). The older generators, `CLASSIC_SILHOUETTES` (order included), `difficulty` and existing builders' random-number use are **frozen**. To change how puzzles are made, add a new generator version gated to a future date.
+- `shapesForDate` dispatches by date: the legacy generator (up to 2026-11-17), v2 (up to 2026-11-19), v3 (up to 2026-11-22) and v4 (from 2026-11-23: five outlines a day from `outlines.json`, one per category, no same-day look-alikes, none back within 30 days). The older generators, `CLASSIC_SILHOUETTES` (order included), `difficulty`, existing builders' random-number use, **`outlines.json` (contents and order) and the schedule in `outlines.ts`** are **frozen**. To change how puzzles are made, add a new generator version gated to a future date.
 - The fingerprint test in `shapes.test.ts` must keep passing. When a puzzle date has been played under a new version, add its fingerprint.
-- New shape families or silhouettes must: pass `isWellFormed`, be rendered and checked by eye in a gallery, and be simulated over ~3,000 days to confirm ordering (easy to hard), no family repeated within a day, no holes in the first two slots, and the day-to-day variety rules (finale and opener never repeat yesterday's; one silhouette a day, none returning within two weeks).
+- New outlines or shape families must: pass `isWellFormed` (outlines with `OUTLINE_QUALITY`), be rendered and checked by eye in a gallery (`tools/silhouettes/gallery.ts`), and be simulated over ~3,000 days to confirm ordering (easy to hard) and the variety rules (one per category a day, no look-alikes, none back within 30 days).
+- Outline sources need licences that allow this use, credited in `THIRD_PARTY_NOTICES.md` and the README. No brand logos, weapons, drugs, death or religious items.
 
 ### Two subreddits
 - **r/halve_it** is the public demo the judges see. It only changes when a version is uploaded and installed. Ship there as the last step of a finished, verified change, and say which version went out.
@@ -119,7 +120,7 @@ npm run dev             # playtest on r/halve_it_dev (generates devvit.dev.json 
 - No Reddit branding (no Snoo, no Reddit logo), no links off Reddit, and keep the README accurate. It is the app listing text, and the rules require it to describe the app, who it's for, and how to set it up (≤ 1,000-word summary).
 
 ### UI changes
-- Don't produce generic-looking UI. Use the design tokens in `src/client/index.css` (`:root`), the house palette (sand & periwinkle in `src/shared/theme.ts`), the Fraunces display font and Manrope body font, and existing components (`Board`, `Mini`, `Logo`, buttons `.cta` and `.paper-btn`).
+- Don't produce generic-looking UI. The look is "Neon workshop": an indigo-violet background with vivid drifting glows, navy glass panels with a lit top edge, a deep indigo cutting mat, and the sand & periwinkle paper halves (`src/shared/theme.ts`). Use the design tokens in `src/client/index.css` (`:root`): cyan-to-blue (`--act-*`) for actions, magenta-to-violet (`--reward-*`) for rewards. Outfit is the display font and Manrope the body font. Reuse existing components (`Board`, `Mini`, `Logo`, buttons `.cta` for the main action and `.paper-btn` for glass secondary ones).
 - Nothing may require scrolling. Check every visual change in the local preview at **700×512 and 390×520** (the inline post) and **700×600 and 390×760** (the expanded game), and confirm the bottom line (countdown and report link) is fully on screen.
 - Keep active play free of secondary actions. Keep copy short; the line under the score must fit in at most two lines on a phone.
 - Don't animate SVG shapes with CSS transforms (browsers blur them mid-animation); redraw the vectors or use SVG animation, as `Board` and `DemoBoard` do. Respect `prefers-reduced-motion`.

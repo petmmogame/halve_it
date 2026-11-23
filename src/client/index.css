@@ -23,7 +23,6 @@
   --act-top: #62d8ff;
   --act-mid: #3d9bff;
   --act-bottom: #3a5ff0;
-  --act-glow: rgb(60 150 255 / 0.7);
   --reward-a: #e34bff;
   --reward-b: #7b5cff;
   --reward-glow: rgb(200 80 255 / 0.55);
@@ -573,7 +572,7 @@ button:focus-visible {
     filter 0.12s;
 }
 
-/* The main action: a cyan-to-blue gradient with a gloss band and its own glow. */
+/* The main action: a cyan-to-blue gradient with a gloss band. */
 .cta {
   background:
     linear-gradient(180deg, rgb(255 255 255 / 0.32) 0%, rgb(255 255 255 / 0.06) 48%, transparent 52%),
@@ -582,8 +581,7 @@ button:focus-visible {
   text-shadow: 0 1px 2px rgb(10 20 90 / 0.45);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.55),
-    inset 0 -2px 0 rgb(20 30 130 / 0.35),
-    0 10px 26px -8px var(--act-glow);
+    inset 0 -2px 0 rgb(20 30 130 / 0.35);
 }
 
 /* Secondary actions: glass. */
@@ -606,9 +604,7 @@ button:focus-visible {
 .cta:active,
 .paper-btn:active {
   transform: translateY(2px) scale(0.99);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.3),
-    0 4px 12px -6px var(--act-glow);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
 }
 
 .cta:disabled,
