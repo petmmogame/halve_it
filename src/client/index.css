@@ -1420,6 +1420,29 @@ button:focus-visible {
   color: #fff;
   font-size: 13px;
   font-weight: 800;
+  position: relative;
+  overflow: hidden;
+}
+
+/* A slow glow drifts across the Join pill, rests, and drifts again. */
+.join strong::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 230 255 / 0.45), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
+  animation: join-glow 3.6s ease-in-out 1.5s infinite;
+}
+
+@keyframes join-glow {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .join:active {
