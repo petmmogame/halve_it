@@ -3,7 +3,7 @@
  * outlines: choose fair pieces, simplify, scale to the unit box and check.
  */
 import { type Pt, type Ring, ringArea } from '../../src/shared/geometry';
-import { OUTLINE_QUALITY, fit, isWellFormed } from '../../src/shared/shapes';
+import { OUTLINE_QUALITY, fit, isWellFormed } from '../../src/shared/quality';
 
 export type Outline = { id: string; label: string; category: string; rings: Ring[] };
 export type Rejection = { id: string; label: string; reason: string };

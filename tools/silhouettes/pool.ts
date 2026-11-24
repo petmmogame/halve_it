@@ -12,7 +12,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { type Pt } from '../../src/shared/geometry';
-import { fit } from '../../src/shared/shapes';
+import { fit } from '../../src/shared/quality';
 import { ALIKE, type Outline, type Rejection, bounds, overlap, raster } from './outline';
 
 /** At least this alike to a plain ellipse or box, an outline reads as nothing in particular. */
