@@ -1,12 +1,12 @@
 import { type PointerEvent, useId, useRef, useState } from 'react';
-import { type Pt, type Shape, shapePath } from '../../shared/geometry';
+import { type Pt, type Ring, shapePath } from '../../shared/geometry';
 import { pointOnBoard } from '../lib/board';
 import { sound, startStretch } from '../lib/sound';
 
 type DrawBoardProps = {
-  /** The shape drawn so far for this slot, shown as paper on the mat. */
-  shape: Shape | null;
-  /** Called with the loop as drawn, once the finger lifts. */
+  /** The outline drawn so far for this shape, where it was drawn, shown as paper on the mat. */
+  outline: Ring[];
+  /** Called with each loop as drawn, once the finger lifts. */
   onDrawn: (loop: Pt[]) => void;
   label: string;
 };
@@ -16,8 +16,8 @@ const MIN_STEP = 0.8;
 
 const polyline = (pts: readonly Pt[]): string => pts.map((p) => `${p[0]},${p[1]}`).join(' ');
 
-/** The cutting mat as a drawing surface: drag one loop to draw a shape. */
-export const DrawBoard = ({ shape, onDrawn, label }: DrawBoardProps) => {
+/** The cutting mat as a drawing surface: each loop dragged adds to the shape. */
+export const DrawBoard = ({ outline, onDrawn, label }: DrawBoardProps) => {
   const ids = useId().replace(/:/g, '');
   const svg = useRef<SVGSVGElement>(null);
   const [trail, setTrail] = useState<Pt[] | null>(null);
@@ -55,6 +55,7 @@ export const DrawBoard = ({ shape, onDrawn, label }: DrawBoardProps) => {
 
   const first = trail?.[0];
   const last = trail?.[trail.length - 1];
+  const paper = outline.length > 0 ? shapePath({ kind: 'drawn', rings: outline }) : null;
   return (
     <svg
       ref={svg}
@@ -77,11 +78,11 @@ export const DrawBoard = ({ shape, onDrawn, label }: DrawBoardProps) => {
           <stop offset="1" stopColor="#000" stopOpacity="0.08" />
         </linearGradient>
       </defs>
-      {shape && !trail && (
+      {paper && (
         <>
-          <path d={shapePath(shape)} className="paper-shadow" transform="translate(0.9 1.4)" />
-          <path d={shapePath(shape)} className="paper paper-a" />
-          <path d={shapePath(shape)} fill={`url(#${ids}-sheen)`} />
+          <path d={paper} className="paper-shadow" transform="translate(0.9 1.4)" />
+          <path d={paper} className="paper paper-a" />
+          <path d={paper} fill={`url(#${ids}-sheen)`} />
         </>
       )}
       {trail && first && last && (

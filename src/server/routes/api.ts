@@ -16,7 +16,13 @@ import {
   scoreComment,
   totalError,
 } from '../../shared/api';
-import { type DrawingProblem, SHAPES_PER_CHALLENGE, shapeFromDrawing } from '../../shared/drawing';
+import {
+  type DrawingProblem,
+  MAX_LOOPS,
+  MAX_LOOP_POINTS,
+  SHAPES_PER_CHALLENGE,
+  drawingFromLoops,
+} from '../../shared/drawing';
 import { type Pt, type Shape, cutShare, isCut } from '../../shared/geometry';
 import { shapeLabel } from '../../shared/outlines';
 import { forgetThread, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
@@ -244,13 +250,12 @@ api.post('/join', async (c) => {
 
 const PROBLEM_TEXT: Record<DrawingProblem, string> = {
   'too-small': 'is too small',
-  crossing: 'crosses its own line',
-  unfair: 'is too thin to cut fairly',
+  unfair: 'is too thin or too scattered to cut fairly',
 };
 
 /** A drawn loop from the request: a few hundred points at most, all on or near the board. */
 const readLoop = (value: unknown): Pt[] | null => {
-  if (!Array.isArray(value) || value.length < 3 || value.length > 400) return null;
+  if (!Array.isArray(value) || value.length < 3 || value.length > MAX_LOOP_POINTS) return null;
   const pts: Pt[] = [];
   for (const p of value) {
     if (!Array.isArray(p) || p.length !== 2) return null;
@@ -261,6 +266,13 @@ const readLoop = (value: unknown): Pt[] | null => {
     pts.push([x, y]);
   }
   return pts;
+};
+
+/** One shape's loops from the request, or null if any is unreadable. */
+const readLoops = (value: unknown): Pt[][] | null => {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_LOOPS) return null;
+  const loops = value.map(readLoop);
+  return loops.every((loop): loop is Pt[] => loop !== null) ? loops : null;
 };
 
 /**
@@ -277,10 +289,12 @@ api.post('/challenge', async (c) => {
   }
   const shapes: Shape[] = [];
   for (const [i, value] of drawn.entries()) {
-    const loop = readLoop(value);
-    const made = loop ? shapeFromDrawing(loop) : { problem: 'too-small' as const };
-    if ('problem' in made) return c.json(fail(`Shape ${i + 1} ${PROBLEM_TEXT[made.problem]}. Redraw it.`), 400);
-    shapes.push(made.shape);
+    const loops = readLoops(value);
+    const drawing = loops ? drawingFromLoops(loops) : null;
+    if (!drawing?.shape) {
+      return c.json(fail(`Shape ${i + 1} ${PROBLEM_TEXT[drawing?.problem ?? 'too-small']}. Redraw it.`), 400);
+    }
+    shapes.push(drawing.shape);
   }
 
   const date = today();

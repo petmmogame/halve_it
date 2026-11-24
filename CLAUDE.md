@@ -11,7 +11,7 @@ Guidance for AI coding agents working in this repository. Follow it unless the u
 - **Key directories:**
   - `src/client/` — the web views. `splash.tsx` is the inline post in the feed; `game.tsx` is the expanded game; `create.tsx` is the drawing screen for player challenges (also shown inside the game after a round). Components in `components/`, small client helpers in `lib/`.
   - `src/server/` — `index.ts` wires routes; `routes/api.ts` (client calls under `/api`), `routes/menu.ts` and `routes/triggers.ts` (under `/internal`); `core/post.ts` (daily posts, results thread) and `core/store.ts` (all Redis access).
-  - `src/shared/` — code used by both: `geometry.ts`, `shapes.ts` (the daily generator), `outlines.ts` + `outlines.json` (the outline pool and its daily schedule, server only), `quality.ts` (`fit` and the fairness check), `drawing.ts` (turning a drawn loop into a fair shape, used by the drawing screen and re-checked on the server), `silhouettes.ts` and `silhouettes-extra.ts` (older generators), `random.ts`, `api.ts` (types and formatting), `theme.ts`.
+  - `src/shared/` — code used by both: `geometry.ts`, `shapes.ts` (the daily generator), `outlines.ts` + `outlines.json` (the outline pool and its daily schedule, server only), `quality.ts` (`fit` and the fairness check), `drawing.ts` (turning a player's loops into a fair shape: closed, merged, outer outline only; used by the drawing screen and re-run on the server), `trace.ts` (outer outlines of a filled grid, also used by the outline tools), `silhouettes.ts` and `silhouettes-extra.ts` (older generators), `random.ts`, `api.ts` (types and formatting), `theme.ts`.
   - `tools/` — `preview.config.ts` (local preview with fake data), `dev-config.mjs` + `testing-menu.json` (dev-only menu items), `brand/` (banner and catalog art generators), `silhouettes/` (builds `outlines.json` from Natural Earth and Noto Emoji; needs Chrome and playwright-core from the scratchpad).
   - `assets/brand/` — icon, banner, catalog art and video.
 
@@ -108,7 +108,7 @@ npm run dev             # playtest on r/halve_it_dev (generates devvit.dev.json 
 - Outline sources need licences that allow this use, credited in `THIRD_PARTY_NOTICES.md` and the README. No brand logos, weapons, drugs, death or religious items.
 
 ### Player challenges
-- Players draw five shapes and post them as a challenge (`POST /api/challenge`), from their own account (`runAs: 'USER'` with `userGeneratedContent`). Every shape is re-checked on the server with `shapeFromDrawing`; one challenge per player per day; titles are automatic, so there is no player text.
+- Players draw five shapes and post them as a challenge (`POST /api/challenge`), from their own account (`runAs: 'USER'` with `userGeneratedContent`). Every shape is rebuilt from its loops on the server with `drawingFromLoops`; one challenge per player per day; titles are automatic, so there is no player text.
 - A challenge post carries `postData.kind = 'challenge'`. Its results live under `challenge:<postId>` (daily ones under `day:<date>`), never touch streaks, and the challenge itself expires 30 days after posting. Reports (`POST /api/report`) count once per player; the 4th removes the post.
 
 ### Two subreddits

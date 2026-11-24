@@ -53,7 +53,7 @@ Every day brings five shapes you'll recognise, from a library of over 500: anima
 
 ## Make your own challenge
 
-Tap **Create** on the result card and draw five shapes of your own, one loop each; each is checked so it can be cut fairly. **Post game** posts your challenge **from your own account** as "Halve It challenge by u/yourname", with its own leaderboard. One challenge a day; challenges end after 30 days.
+Tap **Create** on the result card and draw five shapes of your own: drag loops on the mat (overlaps merge, crossings are fine), and each shape is checked so it can be cut fairly. **Post game** posts your challenge **from your own account** as "Halve It challenge by u/yourname", with its own leaderboard. One challenge a day; challenges end after 30 days.
 
 If a challenge is inappropriate, tap **Report this challenge**. After more than three players report it, the post is removed automatically.
 

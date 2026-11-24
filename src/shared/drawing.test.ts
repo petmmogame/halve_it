@@ -1,53 +1,75 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_DRAWN_POINTS, crossesItself, shapeFromDrawing } from './drawing';
-import type { Pt } from './geometry';
+import { drawingFromLoops, tidyLoop } from './drawing';
+import { type Pt, shapeArea } from './geometry';
 
 /** A loop as a finger would trace it: many close points round an ellipse. */
-const loop = (cx: number, cy: number, rx: number, ry: number, steps = 120): Pt[] =>
-  Array.from({ length: steps }, (_, i): Pt => {
+const loop = (cx: number, cy: number, rx: number, ry: number, steps = 120, turns = 1): Pt[] =>
+  Array.from({ length: Math.round(steps * turns) }, (_, i): Pt => {
     const t = (i / steps) * Math.PI * 2;
     return [cx + Math.cos(t) * rx, cy + Math.sin(t) * ry];
   });
 
+const accepted = (loops: Pt[][]) => {
+  const drawing = drawingFromLoops(loops);
+  if (!drawing.shape) throw new Error(`rejected: ${drawing.problem}`);
+  return drawing.shape;
+};
+
 describe('shapes drawn by players', () => {
-  it('turns a fair loop into a centred puzzle shape', () => {
-    const made = shapeFromDrawing(loop(40, 55, 25, 18));
-    if (!('shape' in made)) throw new Error(`rejected: ${made.problem}`);
-    const pts = made.shape.rings[0]?.pts ?? [];
-    expect(made.shape.rings).toHaveLength(1);
-    expect(pts.length).toBeLessThanOrEqual(MAX_DRAWN_POINTS);
-    for (const [x, y] of pts) expect(x >= 15 && x <= 85 && y >= 15 && y <= 85).toBe(true);
+  it('turns one loop into a centred puzzle shape', () => {
+    const shape = accepted([loop(40, 55, 25, 18)]);
+    expect(shape.rings).toHaveLength(1);
+    for (const ring of shape.rings) {
+      expect(ring.pts.length).toBeLessThanOrEqual(64);
+      for (const [x, y] of ring.pts) expect(x >= 15 && x <= 85 && y >= 15 && y <= 85).toBe(true);
+    }
   });
 
-  it('gives the same shape when the server checks it again', () => {
-    const made = shapeFromDrawing(loop(50, 50, 30, 22));
-    if (!('shape' in made)) throw new Error(`rejected: ${made.problem}`);
-    const again = shapeFromDrawing(made.shape.rings[0]?.pts ?? []);
-    expect(again).toEqual(made);
+  it('closes a loop that overshoots its start, keeping only the outer outline', () => {
+    // Round once and a quarter: the end crosses back over the start.
+    const shape = accepted([loop(50, 50, 28, 22, 120, 1.25)]);
+    expect(shape.rings).toHaveLength(1);
   });
 
-  it('refuses a loop that crosses itself', () => {
-    // A figure of eight: one stroke that crosses in the middle.
-    const eight = Array.from({ length: 120 }, (_, i): Pt => {
-      const t = (i / 120) * Math.PI * 2;
-      return [50 + Math.sin(t) * 30, 50 + Math.sin(t) * Math.cos(t) * 25];
-    });
-    expect(shapeFromDrawing(eight)).toEqual({ problem: 'crossing' });
+  it('fills the middle of a loop drawn round twice', () => {
+    const once = accepted([loop(50, 50, 28, 22)]);
+    const twice = accepted([loop(50, 50, 28, 22, 120, 2)]);
+    expect(shapeArea(twice)).toBeCloseTo(shapeArea(once), -1);
   });
 
-  it('refuses a scribble too small to read as a shape', () => {
-    expect(shapeFromDrawing(loop(50, 50, 4, 3))).toEqual({ problem: 'too-small' });
-    expect(shapeFromDrawing([[10, 10], [20, 20]])).toEqual({ problem: 'too-small' });
+  it('merges overlapping loops into one outline', () => {
+    const shape = accepted([loop(40, 50, 20, 18), loop(60, 50, 20, 18)]);
+    expect(shape.rings).toHaveLength(1);
   });
 
-  it('refuses a sliver too thin to cut fairly', () => {
-    expect(shapeFromDrawing(loop(50, 50, 40, 2))).toEqual({ problem: 'unfair' });
+  it('keeps loops drawn well apart as separate pieces', () => {
+    const shape = accepted([loop(28, 50, 16, 20), loop(72, 50, 16, 20)]);
+    expect(shape.rings).toHaveLength(2);
   });
-});
 
-describe('crossing check', () => {
-  it('passes a square and catches a bow tie', () => {
-    expect(crossesItself([[0, 0], [10, 0], [10, 10], [0, 10]])).toBe(false);
-    expect(crossesItself([[0, 0], [10, 10], [10, 0], [0, 10]])).toBe(true);
+  it('gives the same shape every time for the same loops, so the server can check it again', () => {
+    const loops = [tidyLoop(loop(45, 50, 25, 20)), tidyLoop(loop(60, 40, 12, 12))];
+    expect(drawingFromLoops(loops)).toEqual(drawingFromLoops(loops));
+  });
+
+  it('calls a drawing too small to read as a shape', () => {
+    expect(drawingFromLoops([loop(50, 50, 4, 3)]).problem).toBe('too-small');
+    expect(drawingFromLoops([]).problem).toBe('too-small');
+  });
+
+  it('calls a sliver unfair, but still shows its outline', () => {
+    const drawing = drawingFromLoops([loop(50, 50, 40, 2)]);
+    expect(drawing.problem).toBe('unfair');
+    expect(drawing.shape).toBeNull();
+    expect(drawing.outline.length).toBeGreaterThan(0);
+  });
+
+  it('tidies a loop: on the board, rounded, and within the point limit', () => {
+    const tidy = tidyLoop([...loop(50, 50, 60, 30, 1000), [140, 140]]);
+    expect(tidy.length).toBeLessThanOrEqual(400);
+    for (const [x, y] of tidy) {
+      expect(x >= 0 && x <= 100 && y >= 0 && y <= 100).toBe(true);
+      expect(Math.round(x * 10)).toBe(x * 10);
+    }
   });
 });

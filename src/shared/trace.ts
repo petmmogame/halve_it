@@ -1,12 +1,11 @@
 /**
- * Traces the silhouette of a rendered picture: every pixel that isn't
- * background, with all inner holes filled, outlined as polygons. Works for any
- * artwork however it's drawn (gradients, strokes, overlapping parts).
+ * Traces the outer outline of whatever is filled in on a square grid, with
+ * every enclosed gap filled. Used for drawings (any number of loops, however
+ * they cross) and by the tools that trace emoji artwork.
  */
-import type { Pt } from '../../src/shared/geometry';
-import type { Piece } from './outline';
+import type { Pt } from './geometry';
 
-/** Marks pixels reachable from the border through empty pixels: the outside. */
+/** Marks cells reachable from the border through empty cells: the outside. */
 const outside = (filled: Uint8Array, size: number): Uint8Array => {
   const seen = new Uint8Array(size * size);
   const stack: number[] = [];
@@ -28,8 +27,8 @@ const outside = (filled: Uint8Array, size: number): Uint8Array => {
 };
 
 /**
- * Follows the pixel edges between the silhouette and the outside, with the
- * silhouette on the right, chaining them into closed loops (one per piece).
+ * Follows the cell edges between the shape and the outside, with the shape on
+ * the right, chaining them into closed loops (one per piece).
  */
 const loops = (solid: (x: number, y: number) => boolean, size: number): Pt[][] => {
   const next = new Map<string, string[]>();
@@ -66,7 +65,7 @@ const loops = (solid: (x: number, y: number) => boolean, size: number): Pt[][] =
   return found;
 };
 
-/** Drops points in the middle of straight runs, which pixel edges are full of. */
+/** Drops points in the middle of straight runs, which cell edges are full of. */
 const corners = (pts: Pt[]): Pt[] =>
   pts.filter((p, i) => {
     const a = pts[(i + pts.length - 1) % pts.length] as Pt;
@@ -74,11 +73,9 @@ const corners = (pts: Pt[]): Pt[] =>
     return (p[0] - a[0]) * (b[1] - p[1]) !== (p[1] - a[1]) * (b[0] - p[0]);
   });
 
-/** The silhouette's pieces (outer outlines only, holes filled) from an alpha mask. */
-export const silhouettePieces = (alpha: Uint8Array, size: number, threshold = 40): Piece[] => {
-  const filled = alpha.map((a) => (a >= threshold ? 1 : 0));
+/** The outer outline of each filled piece (holes filled), in grid units. `filled` is 1 per filled cell. */
+export const outerOutlines = (filled: Uint8Array, size: number): Pt[][] => {
   const out = outside(filled, size);
-  const solid = (x: number, y: number): boolean =>
-    x >= 0 && y >= 0 && x < size && y < size && out[y * size + x] === 0;
-  return loops(solid, size).map((loop) => [corners(loop)]);
+  const solid = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < size && y < size && out[y * size + x] === 0;
+  return loops(solid, size).map(corners);
 };

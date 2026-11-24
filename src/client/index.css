@@ -1729,3 +1729,16 @@ button:focus-visible {
   background: linear-gradient(180deg, var(--act-top), var(--act-bottom));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45);
 }
+
+/* The drawing mat is square, so every part of it you can see is part of the board. */
+.create .board-wrap {
+  container-type: size;
+  justify-content: center;
+  align-items: center;
+}
+
+.create .board {
+  flex: none;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+}

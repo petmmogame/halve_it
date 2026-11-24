@@ -1,8 +1,14 @@
 import { useState } from 'react';
 import { navigateTo } from '@devvit/web/client';
 import type { ChallengeRequest, ChallengeResponse } from '../../shared/api';
-import { type DrawingProblem, SHAPES_PER_CHALLENGE, shapeFromDrawing } from '../../shared/drawing';
-import type { Pt, Shape } from '../../shared/geometry';
+import {
+  type Drawing,
+  type DrawingProblem,
+  SHAPES_PER_CHALLENGE,
+  drawingFromLoops,
+  tidyLoop,
+} from '../../shared/drawing';
+import type { Pt } from '../../shared/geometry';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import { sound } from '../lib/sound';
@@ -11,43 +17,45 @@ import { Logo } from './Logo';
 import { Mini } from './Mini';
 
 const PROBLEMS: Record<DrawingProblem, string> = {
-  'too-small': 'Too small. Draw it bigger.',
-  crossing: 'Your line crossed itself. Draw one loop.',
-  unfair: 'Too thin to cut fairly. Try a chunkier shape.',
+  'too-small': 'Too small yet. Keep drawing to make it bigger.',
+  unfair: 'Parts are too thin or too far apart to cut fairly. Keep drawing, or undo.',
 };
 
+const EMPTY: Drawing = drawingFromLoops([]);
+
 /**
- * Drawing a challenge: five shapes, one at a time, each checked as it's drawn,
- * then posted to the subreddit for others to play.
+ * Drawing a challenge: five shapes, one at a time. Each loop the player drags
+ * adds to the shape (overlaps merge, crossings keep the outer outline), and the
+ * shape is checked as it grows. Then the five are posted for others to play.
  */
 export const Create = () => {
-  const [shapes, setShapes] = useState<(Shape | null)[]>(() => Array(SHAPES_PER_CHALLENGE).fill(null));
+  const [loops, setLoops] = useState<Pt[][][]>(() => Array.from({ length: SHAPES_PER_CHALLENGE }, () => []));
+  const [drawings, setDrawings] = useState<Drawing[]>(() => Array(SHAPES_PER_CHALLENGE).fill(EMPTY));
   const [index, setIndex] = useState(0);
-  const [problem, setProblem] = useState<DrawingProblem | null>(null);
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
-  const shape = shapes[index] ?? null;
+  const mine = loops[index] ?? [];
+  const drawing = drawings[index] ?? EMPTY;
   const last = index === SHAPES_PER_CHALLENGE - 1;
 
-  const place = (next: Shape | null) => setShapes(shapes.map((s, i) => (i === index ? next : s)));
+  /** Replaces this shape's loops, and works out what they now make. */
+  const redraw = (next: Pt[][]) => {
+    const made = drawingFromLoops(next);
+    setLoops(loops.map((each, i) => (i === index ? next : each)));
+    setDrawings(drawings.map((each, i) => (i === index ? made : each)));
+    return made;
+  };
 
   const drawn = (loop: Pt[]) => {
-    const made = shapeFromDrawing(loop);
-    if ('problem' in made) {
-      setProblem(made.problem);
-      place(null);
-      return;
-    }
-    setProblem(null);
-    place(made.shape);
-    sound.snip();
+    const made = redraw([...mine, tidyLoop(loop)]);
+    if (made.shape) sound.snip();
   };
 
   const post = async () => {
     setPosting(true);
     setPostError(null);
     try {
-      const body: ChallengeRequest = { shapes: shapes.map((s) => s?.rings[0]?.pts ?? []) };
+      const body: ChallengeRequest = { shapes: loops };
       const { url } = await getJson<ChallengeResponse>('/api/challenge', body);
       journey.interaction('challenge_posted');
       navigateTo(url);
@@ -63,17 +71,25 @@ export const Create = () => {
       return;
     }
     setIndex(index + 1);
-    setProblem(null);
   };
+
+  const ready = drawing.shape !== null;
+  const caption =
+    postError ??
+    (mine.length === 0
+      ? 'Drag loops on the mat to draw a shape. Each one adds to it.'
+      : drawing.problem
+        ? PROBLEMS[drawing.problem]
+        : 'Keep drawing to add to it, or move on.');
 
   return (
     <main className="screen play create">
       <header className="bar">
         <Logo size="small" />
         <ol className="steps" aria-label={`Shape ${index + 1} of ${SHAPES_PER_CHALLENGE}`}>
-          {shapes.map((each, i) => (
-            <li key={i} className={`step ${i === index ? 'now' : each ? 'drawn' : 'todo'}`}>
-              {each ? <Mini shape={each} /> : <span className="step-number">{i + 1}</span>}
+          {drawings.map((each, i) => (
+            <li key={i} className={`step ${i === index ? 'now' : each.shape ? 'drawn' : 'todo'}`}>
+              {each.shape ? <Mini shape={each.shape} /> : <span className="step-number">{i + 1}</span>}
             </li>
           ))}
         </ol>
@@ -81,24 +97,21 @@ export const Create = () => {
       </header>
 
       <div className="board-wrap">
-        <DrawBoard shape={shape} onDrawn={drawn} label={`Drawing shape ${index + 1} of ${SHAPES_PER_CHALLENGE}`} />
+        <DrawBoard
+          outline={drawing.outline}
+          onDrawn={drawn}
+          label={`Drawing shape ${index + 1} of ${SHAPES_PER_CHALLENGE}`}
+        />
       </div>
 
       <div className="panel">
-        <p className="prompt">{shape ? 'Nice shape!' : `Draw shape ${index + 1} of ${SHAPES_PER_CHALLENGE}`}</p>
-        <p className={`caption${problem || postError ? ' caption-warn' : ''}`}>
-          {postError ??
-            (problem
-              ? PROBLEMS[problem]
-              : shape
-                ? 'Happy with it? Or draw over it to try again.'
-                : 'Drag one loop around the mat, ending where you started.')}
-        </p>
+        <p className="prompt">{ready ? 'Nice shape!' : `Draw shape ${index + 1} of ${SHAPES_PER_CHALLENGE}`}</p>
+        <p className={`caption${(drawing.problem && mine.length > 0) || postError ? ' caption-warn' : ''}`}>{caption}</p>
         <div className="action-row">
-          <button className="paper-btn" disabled={!shape || posting} onClick={() => place(null)}>
-            Redraw
+          <button className="paper-btn" disabled={mine.length === 0 || posting} onClick={() => redraw(mine.slice(0, -1))}>
+            Undo
           </button>
-          <button className="cta" disabled={!shape || posting} onClick={next}>
+          <button className="cta" disabled={!ready || posting} onClick={next}>
             {posting ? 'Posting…' : last ? 'Post game' : 'Next shape'}
           </button>
         </div>

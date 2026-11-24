@@ -24,7 +24,7 @@ import {
   puzzleNumber,
   totalError,
 } from '../src/shared/api';
-import { shapeFromDrawing } from '../src/shared/drawing';
+import { drawingFromLoops } from '../src/shared/drawing';
 import { type Cut, type Pt, type Shape, cutShare, halvingCut, roundedShape } from '../src/shared/geometry';
 import { shapesForDate } from '../src/shared/shapes';
 import { shapeLabel } from '../src/shared/outlines';
@@ -48,9 +48,9 @@ const DRAWN: Shape[] = [3, 4, 5, 6, 7].map((bumps, k) => {
     const r = 26 + 7 * Math.sin(bumps * t + k) + 3 * Math.cos(2 * t);
     return [50 + Math.cos(t) * r * (1 + k * 0.06), 50 + Math.sin(t) * r];
   });
-  const made = shapeFromDrawing(loop);
-  if ('problem' in made) throw new Error(`Preview drawing ${k + 1}: ${made.problem}`);
-  return made.shape;
+  const { shape, problem } = drawingFromLoops([loop]);
+  if (!shape) throw new Error(`Preview drawing ${k + 1}: ${problem}`);
+  return shape;
 });
 
 const shapesFor = (state: string): Shape[] => (state === 'challenge' ? DRAWN : SHAPES);
@@ -158,7 +158,7 @@ const mockApi = (): Plugin => ({
       }
       if (req.url.startsWith('/api/challenge')) {
         // Pretend the post was made, and open it as the challenge scenario.
-        const reply: ChallengeResponse = { url: '/splash.html?state=challenge' };
+        const reply: ChallengeResponse = { url: 'http://localhost:5199/splash.html?state=challenge' };
         return send(reply);
       }
       if (req.url.startsWith('/api/report')) {

@@ -131,8 +131,8 @@ export type SubmitRequest = { cuts: Cut[] };
 
 export type ApiError = { status: 'error'; message: string };
 
-/** A player's five drawn shapes, each the loop as drawn on the board. */
-export type ChallengeRequest = { shapes: Pt[][] };
+/** A player's five drawn shapes, each the loops drawn for it on the board. */
+export type ChallengeRequest = { shapes: Pt[][][] };
 export type ChallengeResponse = { url: string };
 
 /** Reporting a challenge; it is taken down once enough players have reported it. */

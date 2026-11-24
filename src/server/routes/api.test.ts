@@ -254,7 +254,8 @@ describe('player challenges', () => {
       const t = (i / 90) * Math.PI * 2;
       return [50 + Math.cos(t) * rx, 50 + Math.sin(t) * ry];
     });
-  const drawings = [loop(30, 20), loop(25, 25), loop(32, 16), loop(20, 28), loop(28, 22)];
+  // Each shape is a list of loops; most here are one loop, one is two overlapping.
+  const drawings = [[loop(30, 20)], [loop(25, 25), loop(18, 30)], [loop(32, 16)], [loop(20, 28)], [loop(28, 22)]];
 
   const onChallenge = () => {
     Object.assign(fake.context, { postId: 't3_challenge', postData: { date: '2026-11-24', kind: 'challenge' } });
@@ -276,15 +277,15 @@ describe('player challenges', () => {
     expect(saved.shapes).toHaveLength(5);
   });
 
-  it('refuses a drawing that crosses itself, naming the shape', async () => {
-    const eight = Array.from({ length: 90 }, (_, i): Pt => {
+  it('refuses a drawing too thin to cut fairly, naming the shape', async () => {
+    const sliver: Pt[] = Array.from({ length: 90 }, (_, i): Pt => {
       const t = (i / 90) * Math.PI * 2;
-      return [50 + Math.sin(t) * 30, 50 + Math.sin(t) * Math.cos(t) * 25];
+      return [50 + Math.cos(t) * 40, 50 + Math.sin(t) * 2];
     });
-    const res = await post('/challenge', { shapes: [drawings[0], eight, ...drawings.slice(2)] });
+    const res = await post('/challenge', { shapes: [drawings[0], [sliver], ...drawings.slice(2)] });
 
     expect(res.status).toBe(400);
-    expect((await res.json()).message).toBe('Shape 2 crosses its own line. Redraw it.');
+    expect((await res.json()).message).toBe('Shape 2 is too thin or too scattered to cut fairly. Redraw it.');
     expect(fake.submitted).toHaveLength(0);
   });
 
