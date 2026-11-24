@@ -44,6 +44,8 @@ export const QUALITY = {
    * divided by the number of pieces: 20% each for two, about 13% for three.
    */
   minPieceShare: 0.4,
+  /** Every separate piece must also hold at least this share, however many there are (off by default). */
+  minPieceShareEach: 0,
   /** The shape's bounding box must not be narrower than this fraction of its length. */
   minAspect: 0.45,
   /** Total area must be at least this much of the board, so nothing reads as a crumb. */
@@ -105,42 +107,53 @@ const distanceToSegment = (p: Pt, a: Pt, b: Pt): number => {
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 };
 
-/** Rejects shapes that would look absurd or be unfair: slivers, crumbs, paper-thin rims. */
-export const isWellFormed = (shape: Shape, limits: Quality = QUALITY): boolean => {
+/** Which fairness rule a shape breaks. */
+export type QualityProblem = 'too-thin' | 'piece-too-small' | 'too-narrow' | 'too-close' | 'bad-hole';
+
+/**
+ * The first fairness rule a shape breaks, or null if it's fair: no slivers,
+ * crumbs or paper-thin rims.
+ */
+export const qualityProblem = (shape: Shape, limits: Quality = QUALITY): QualityProblem | null => {
   const total = shapeArea(shape);
-  if (total < limits.minArea) return false;
+  if (total < limits.minArea) return 'too-thin';
 
   const solids = shape.rings.filter((r) => !r.hole);
   const holes = shape.rings.filter((r) => r.hole);
   for (const ring of solids) {
     const area = ringArea(ring.pts);
-    if ((2 * area) / perimeter(ring.pts) < limits.minThickness) return false;
-    if (solids.length > 1 && area / total < limits.minPieceShare / solids.length) return false;
+    // A crumb is also thin, so its size is named first: that is the helpful reason.
+    const share = Math.max(limits.minPieceShare / solids.length, limits.minPieceShareEach);
+    if (solids.length > 1 && area / total < share) return 'piece-too-small';
+    if ((2 * area) / perimeter(ring.pts) < limits.minThickness) return 'too-thin';
   }
 
   const xs = shape.rings.flatMap((r) => r.pts.map((p) => p[0]));
   const ys = shape.rings.flatMap((r) => r.pts.map((p) => p[1]));
   const w = Math.max(...xs) - Math.min(...xs);
   const h = Math.max(...ys) - Math.min(...ys);
-  if (Math.min(w, h) / Math.max(w, h) < limits.minAspect) return false;
+  if (Math.min(w, h) / Math.max(w, h) < limits.minAspect) return 'too-narrow';
 
   // Separate pieces must not overlap or nearly touch.
   for (let i = 0; i < solids.length; i++) {
     for (let j = i + 1; j < solids.length; j++) {
       const a = solids[i];
       const b = solids[j];
-      if (a && b && !apart(a.pts, b.pts, limits.minGap)) return false;
+      if (a && b && !apart(a.pts, b.pts, limits.minGap)) return 'too-close';
     }
   }
 
   for (const [i, hole] of holes.entries()) {
     // A hole must sit wholly inside one piece, with a sturdy rim all round.
     const host = solids.find((solid) => hole.pts.every((p) => inside(p, solid.pts)));
-    if (!host || gapBetween(hole.pts, host.pts) < limits.minRim) return false;
+    if (!host || gapBetween(hole.pts, host.pts) < limits.minRim) return 'bad-hole';
     // Holes must not overlap or nearly touch each other.
     for (const other of holes.slice(i + 1)) {
-      if (!apart(hole.pts, other.pts, limits.minRim)) return false;
+      if (!apart(hole.pts, other.pts, limits.minRim)) return 'bad-hole';
     }
   }
-  return true;
+  return null;
 };
+
+/** Rejects shapes that would look absurd or be unfair: slivers, crumbs, paper-thin rims. */
+export const isWellFormed = (shape: Shape, limits: Quality = QUALITY): boolean => qualityProblem(shape, limits) === null;

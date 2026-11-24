@@ -6,7 +6,7 @@
  * loops, so a challenge can only ever hold shapes that pass.
  */
 import { type Pt, type Ring, type Shape, ringArea } from './geometry';
-import { OUTLINE_QUALITY, fit, isWellFormed } from './quality';
+import { OUTLINE_QUALITY, type Quality, type QualityProblem, fit, qualityProblem } from './quality';
 import { outerOutlines } from './trace';
 
 export const SHAPES_PER_CHALLENGE = 5;
@@ -23,7 +23,13 @@ const MIN_PIECE_AREA = 2;
 const GRID = 300;
 const CELL = 100 / GRID;
 
-export type DrawingProblem = 'too-small' | 'unfair';
+/**
+ * Drawings follow the outline limits, except that pieces may sit as close as
+ * the player likes, and each piece needs only 6% of the area, however many.
+ */
+const DRAWING_QUALITY: Quality = { ...OUTLINE_QUALITY, minGap: 0, minPieceShare: 0, minPieceShareEach: 0.06 };
+
+export type DrawingProblem = 'too-small' | QualityProblem;
 
 export type Drawing = {
   /** The outline as drawn, in board units, for showing on the mat while drawing. */
@@ -143,7 +149,6 @@ export const drawingFromLoops = (loops: readonly (readonly Pt[])[]): Drawing => 
   if (span < MIN_SPAN) return { outline, shape: null, problem: 'too-small' };
 
   const shape: Shape = { kind: 'drawn', rings: fit(outline, 0) };
-  return isWellFormed(shape, OUTLINE_QUALITY)
-    ? { outline, shape, problem: null }
-    : { outline, shape: null, problem: 'unfair' };
+  const problem = qualityProblem(shape, DRAWING_QUALITY);
+  return problem ? { outline, shape: null, problem } : { outline, shape, problem: null };
 };

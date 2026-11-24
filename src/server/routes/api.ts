@@ -250,7 +250,11 @@ api.post('/join', async (c) => {
 
 const PROBLEM_TEXT: Record<DrawingProblem, string> = {
   'too-small': 'is too small',
-  unfair: 'is too thin or too scattered to cut fairly',
+  'too-thin': 'is too thin in places to cut fairly',
+  'piece-too-small': 'has a piece too small to cut fairly',
+  'too-narrow': 'is too long and narrow',
+  'too-close': 'has pieces that overlap',
+  'bad-hole': 'has a hole that can’t be cut fairly',
 };
 
 /** A drawn loop from the request: a few hundred points at most, all on or near the board. */

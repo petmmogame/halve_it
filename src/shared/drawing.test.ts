@@ -47,6 +47,21 @@ describe('shapes drawn by players', () => {
     expect(shape.rings).toHaveLength(2);
   });
 
+  it('lets pieces sit as close together as the player draws them', () => {
+    // Two loops with only a hairline between them.
+    const shape = accepted([loop(34, 50, 15, 18), loop(65.5, 50, 15, 18)]);
+    expect(shape.rings).toHaveLength(2);
+  });
+
+  it('accepts four pieces as long as each holds 6% of the area', () => {
+    const shape = accepted([loop(30, 30, 13, 11), loop(70, 30, 12, 12), loop(30, 70, 15, 14), loop(72, 68, 9, 7)]);
+    expect(shape.rings).toHaveLength(4);
+  });
+
+  it('names a piece too small to cut fairly', () => {
+    expect(drawingFromLoops([loop(40, 50, 25, 22), loop(85, 85, 3, 3)]).problem).toBe('piece-too-small');
+  });
+
   it('gives the same shape every time for the same loops, so the server can check it again', () => {
     const loops = [tidyLoop(loop(45, 50, 25, 20)), tidyLoop(loop(60, 40, 12, 12))];
     expect(drawingFromLoops(loops)).toEqual(drawingFromLoops(loops));
@@ -57,9 +72,9 @@ describe('shapes drawn by players', () => {
     expect(drawingFromLoops([]).problem).toBe('too-small');
   });
 
-  it('calls a sliver unfair, but still shows its outline', () => {
+  it('calls a sliver too thin, but still shows its outline', () => {
     const drawing = drawingFromLoops([loop(50, 50, 40, 2)]);
-    expect(drawing.problem).toBe('unfair');
+    expect(drawing.problem).toBe('too-thin');
     expect(drawing.shape).toBeNull();
     expect(drawing.outline.length).toBeGreaterThan(0);
   });

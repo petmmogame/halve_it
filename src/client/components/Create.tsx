@@ -16,9 +16,14 @@ import { DrawBoard } from './DrawBoard';
 import { Logo } from './Logo';
 import { Mini } from './Mini';
 
+/** What to tell the player for each rule a drawing can break. */
 const PROBLEMS: Record<DrawingProblem, string> = {
   'too-small': 'Too small yet. Keep drawing to make it bigger.',
-  unfair: 'Parts are too thin or too far apart to cut fairly. Keep drawing, or undo.',
+  'too-thin': 'Part of it is too thin to cut fairly. Make it chunkier, or undo.',
+  'piece-too-small': 'One piece is too small. Make it bigger, or undo it.',
+  'too-narrow': 'It is too long and narrow. Make it wider, or undo.',
+  'too-close': 'Two pieces overlap. Undo one.',
+  'bad-hole': 'It has a hole that can’t be cut fairly. Undo.',
 };
 
 const EMPTY: Drawing = drawingFromLoops([]);

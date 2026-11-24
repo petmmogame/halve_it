@@ -285,7 +285,7 @@ describe('player challenges', () => {
     const res = await post('/challenge', { shapes: [drawings[0], [sliver], ...drawings.slice(2)] });
 
     expect(res.status).toBe(400);
-    expect((await res.json()).message).toBe('Shape 2 is too thin or too scattered to cut fairly. Redraw it.');
+    expect((await res.json()).message).toBe('Shape 2 is too thin in places to cut fairly. Redraw it.');
     expect(fake.submitted).toHaveLength(0);
   });
 
