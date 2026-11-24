@@ -1,4 +1,6 @@
-import { context, navigateTo } from '@devvit/web/client';
+import { context, navigateTo, showToast } from '@devvit/web/client';
+import type { ReportResponse } from '../../shared/api';
+import { getJson } from './api';
 import { journey } from './journey';
 
 /** Opens a message to the community's moderators about a problem with the game. */
@@ -8,4 +10,18 @@ export const reportProblem = (puzzle?: number): void => {
     puzzle === undefined ? 'Halve It: problem report' : `Halve It #${puzzle}: problem report`
   );
   navigateTo(`https://www.reddit.com/message/compose/?to=/r/${context.subredditName}&subject=${subject}`);
+};
+
+/**
+ * Reports a player-made challenge as inappropriate. Each player counts once,
+ * and the post is taken down automatically after more than three reports.
+ */
+export const reportChallenge = async (): Promise<void> => {
+  journey.interaction('challenge_reported');
+  try {
+    const { removed } = await getJson<ReportResponse>('/api/report', {});
+    showToast(removed ? 'Thanks. This challenge has been taken down.' : 'Thanks, your report has been counted.');
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : 'Could not send your report. Try again later.');
+  }
 };

@@ -1682,3 +1682,50 @@ button:focus-visible {
     transform: translate(86px, 26px);
   }
 }
+
+/* ======================================================================
+   Create: drawing a challenge
+   ====================================================================== */
+
+/* The line as it's being drawn, and where it will close. */
+.draw-fill {
+  fill: rgb(239 217 180 / 0.18);
+}
+
+.draw-trail {
+  fill: none;
+  stroke: var(--paper-a);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.draw-close {
+  stroke: var(--paper-a);
+  stroke-width: 0.5;
+  stroke-dasharray: 1.2 1.4;
+  opacity: 0.6;
+}
+
+.step.drawn {
+  color: var(--paper-a);
+}
+
+.step-number {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.caption-warn {
+  color: #ffb3a6;
+  font-weight: 700;
+}
+
+/* Create sits with Join, but its pill is an action, so it takes the action colours. */
+.create-row strong {
+  background: linear-gradient(180deg, var(--act-top), var(--act-bottom));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45);
+}

@@ -3,24 +3,29 @@
  * without a Reddit playtest. Run: npx vite --config tools/preview.config.ts
  * Pick a scenario with ?state=fresh | partway (two shapes cut) | podium (four
  * good cuts made, so a decent last cut reaches the top three) | played | huge
- * (a million-player day). Your cuts are scored for real and ranked against a
- * made-up field whose top three a good round can beat.
+ * (a million-player day) | challenge (a player's challenge post). Your cuts
+ * are scored for real and ranked against a made-up field whose top three a
+ * good round can beat. Posting a challenge from the drawing screen (create.html)
+ * opens the challenge scenario.
  */
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import {
+  type ChallengeResponse,
   type CutRequest,
   type CutResponse,
   type DayResult,
   type InitResponse,
   type LeaderRow,
+  type ReportResponse,
   type ResultsResponse,
   type SubmitRequest,
   puzzleNumber,
   totalError,
 } from '../src/shared/api';
-import { type Cut, cutShare, halvingCut, roundedShape } from '../src/shared/geometry';
+import { shapeFromDrawing } from '../src/shared/drawing';
+import { type Cut, type Pt, type Shape, cutShare, halvingCut, roundedShape } from '../src/shared/geometry';
 import { shapesForDate } from '../src/shared/shapes';
 import { shapeLabel } from '../src/shared/outlines';
 
@@ -36,9 +41,23 @@ const scenario = (referer: string | undefined): string => {
 
 const SHAPES = shapesForDate(DATE);
 
+/** Five wobbly loops, as a player might draw them, made into shapes by the real drawing rule. */
+const DRAWN: Shape[] = [3, 4, 5, 6, 7].map((bumps, k) => {
+  const loop = Array.from({ length: 140 }, (_, i): Pt => {
+    const t = (i / 140) * Math.PI * 2;
+    const r = 26 + 7 * Math.sin(bumps * t + k) + 3 * Math.cos(2 * t);
+    return [50 + Math.cos(t) * r * (1 + k * 0.06), 50 + Math.sin(t) * r];
+  });
+  const made = shapeFromDrawing(loop);
+  if ('problem' in made) throw new Error(`Preview drawing ${k + 1}: ${made.problem}`);
+  return made.shape;
+});
+
+const shapesFor = (state: string): Shape[] => (state === 'challenge' ? DRAWN : SHAPES);
+
 /** Scores cuts the way the server does. */
-const scoreCuts = (cuts: Cut[]): DayResult => {
-  const shares = SHAPES.map((shape, i) => {
+const scoreCuts = (cuts: Cut[], shapes: Shape[] = SHAPES): DayResult => {
+  const shares = shapes.map((shape, i) => {
     const cut = cuts[i];
     return (cut && cutShare(shape, cut)) ?? 50;
   });
@@ -103,18 +122,20 @@ const mockApi = (): Plugin => ({
           : rankAmongRivals(r)),
       });
       if (req.url.startsWith('/api/init')) {
+        const shapes = shapesFor(state);
         const init: InitResponse = {
           date: DATE,
           number: puzzleNumber(DATE),
-          shapes: shapesForDate(DATE),
-          labels: shapesForDate(DATE).map(shapeLabel),
-          live: true,
+          shapes,
+          labels: shapes.map(shapeLabel),
+          live: state !== 'challenge',
           username: 'PetMMO',
           result,
           progress: sampleCuts().slice(0, state === 'partway' ? 2 : state === 'podium' ? 4 : 0),
           streak: played ? 4 : 3,
           players: 128,
           results: result ? resultsFor(result) : null,
+          challenge: state === 'challenge' ? { creator: 'shapewizard' } : null,
         };
         return send(init);
       }
@@ -131,14 +152,25 @@ const mockApi = (): Plugin => ({
         // Score the cuts the player actually made.
         void readBody(req).then((raw) => {
           const body: SubmitRequest = JSON.parse(raw);
-          send(resultsFor(scoreCuts(body.cuts)));
+          send(resultsFor(scoreCuts(body.cuts, shapesFor(state))));
         });
         return;
+      }
+      if (req.url.startsWith('/api/challenge')) {
+        // Pretend the post was made, and open it as the challenge scenario.
+        const reply: ChallengeResponse = { url: '/splash.html?state=challenge' };
+        return send(reply);
+      }
+      if (req.url.startsWith('/api/report')) {
+        const reply: ReportResponse = { removed: false };
+        return send(reply);
       }
       return send({ status: 'ok' });
     });
   },
-  transformIndexHtml() {
+  transformIndexHtml(_html, ctx) {
+    const challenge = new URL(ctx.originalUrl ?? '/', 'http://x').searchParams.get('state') === 'challenge';
+    const first = challenge ? DRAWN[0] : SHAPES[0];
     // Stand-in for the context Reddit injects into the web view.
     return [
       {
@@ -148,7 +180,11 @@ const mockApi = (): Plugin => ({
             subredditName: 'halve_it',
             postId: 't3_demo',
             username: 'PetMMO',
-            postData: { date: DATE, firstShape: JSON.stringify(roundedShape(shapesForDate(DATE)[0]!)) },
+            postData: {
+              date: DATE,
+              firstShape: JSON.stringify(roundedShape(first!)),
+              ...(challenge ? { kind: 'challenge', creator: 'shapewizard' } : {}),
+            },
           },
           webViewMode: 'inline',
         })};`,

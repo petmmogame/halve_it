@@ -4,7 +4,8 @@ import { formatPct } from '../../shared/api';
 import { journey } from '../lib/journey';
 
 type ChallengeSheetProps = {
-  number: number;
+  /** The puzzle's name, as in "Halve It #7". */
+  title: string;
   total: number;
   onClose: () => void;
 };
@@ -28,9 +29,9 @@ const copy = async (text: string, field: HTMLInputElement | null): Promise<boole
 };
 
 /** Shows the post link with a copy button, for the player to send to a friend themselves. */
-export const ChallengeSheet = ({ number, total, onClose }: ChallengeSheetProps) => {
+export const ChallengeSheet = ({ title, total, onClose }: ChallengeSheetProps) => {
   const link = postLink();
-  const message = `I was off by ${formatPct(total)}% on Halve It #${number}. Can you cut closer? ${link}`;
+  const message = `I was off by ${formatPct(total)}% on ${title}. Can you cut closer? ${link}`;
   const field = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState<'link' | 'message' | null>(null);
   const [failed, setFailed] = useState(false);

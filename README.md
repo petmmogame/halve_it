@@ -4,13 +4,13 @@
 
 Halve It is a daily puzzle game for Reddit. Every day there are five new shapes, the same for everyone, and you get one straight cut for each. Drag across a shape, the two halves pop apart, and you see how close you came to a perfect 50/50 split.
 
-**Who it's for:** anyone on Reddit who enjoys a quick daily puzzle. A round takes about a minute, and there's nothing to learn beyond "cut it in half". It's built for communities that want a daily game for their members to compete on together.
+**Who it's for:** anyone on Reddit who enjoys a quick daily puzzle. A round takes about a minute, and there's nothing to learn beyond "cut it in half". It suits communities that want a daily game to compete on.
 
 **Key things to know:**
 
 - A new puzzle is posted automatically every day at **00:05 UTC**. There is nothing to set up.
 - Everyone gets the same shapes each day, and each player gets one attempt.
-- Posting your score as a comment and joining the community are always your choice. Nothing is posted or done on your behalf unless you tap the button for it.
+- Posting your score as a comment, posting a challenge and joining the community are always your choice. Nothing is posted or done on your behalf unless you tap the button for it.
 - Player data (cuts, results, streaks and leaderboard entries) is deleted automatically **30 days** after it was last updated.
 
 ## How to play
@@ -49,12 +49,17 @@ Every day brings five shapes you'll recognise, from a library of over 500: anima
 - **Post score as comment** posts your score **from your own account** as a reply in the pinned results thread on the post, with a coloured square for each shape. It only happens when you tap the button.
 - **Challenge a friend** gives you a link to the puzzle, with your score if you like, to copy and send to a friend however you want.
 - **Join the community** to get tomorrow's shapes in your feed.
-- **Report a problem** (on the post, and next to the countdown on the result screen) opens a message to the community's moderators.
-- The post itself shows your result card once you've played, so the buttons are right there in the feed.
+- **Report a problem** opens a message to the community's moderators.
+
+## Make your own challenge
+
+Tap **Create** on the result card and draw five shapes of your own, one loop each; each is checked so it can be cut fairly. **Post game** posts your challenge **from your own account** as "Halve It challenge by u/yourname", with its own leaderboard. One challenge a day; challenges end after 30 days.
+
+If a challenge is inappropriate, tap **Report this challenge**. After more than three players report it, the post is removed automatically.
 
 ## Streaks and new puzzles
 
-A new puzzle is posted automatically every day at **00:05 UTC**, with a countdown on the result card. Play on consecutive days to build your streak. Earlier posts stay playable, but only the current day's puzzle counts towards your streak.
+A new puzzle is posted every day at **00:05 UTC**. Play on consecutive days to build your streak. Earlier posts stay playable, but only the current day's puzzle counts towards your streak.
 
 ## For moderators
 
@@ -64,9 +69,9 @@ A new puzzle is posted automatically every day at **00:05 UTC**, with a countdow
 
 **If a day's post is missing** or was deleted, choose **Halve It: post today's puzzle** from the subreddit's "…" menu. Only moderators see this option, and it never creates a duplicate.
 
-**Reports:** "Report a problem" in the game sends a message to your community's modmail.
+**Reports:** "Report a problem" in the game sends a message to your community's modmail. Player challenges have "Report this challenge" instead: more than three reports remove one automatically, and moderators can remove any challenge as usual.
 
-**Data:** cuts, results, streaks and leaderboard entries expire 30 days after they were last updated. When a puzzle post is deleted, what the app stored about that post is deleted too. Each day’s five shapes are kept so past puzzles never change; they are the same for everyone and hold no player data.
+**Data:** cuts, results, streaks and leaderboard entries expire 30 days after they were last updated. Player challenges, and the reports on them, expire 30 days after they are posted. When a puzzle post is deleted, what the app stored about that post is deleted too. Each day’s five shapes are kept so past puzzles never change; they are the same for everyone and hold no player data.
 
 ## Built with
 

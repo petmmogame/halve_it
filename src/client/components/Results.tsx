@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { context, navigateTo, showToast } from '@devvit/web/client';
 import {
   type InitResponse,
@@ -8,12 +8,13 @@ import {
   gradeOf,
   onPodium,
   prettyDate,
+  puzzleTitle,
   untilNextPuzzle,
 } from '../../shared/api';
 import type { Shape } from '../../shared/geometry';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
-import { reportProblem } from '../lib/report';
+import { reportChallenge, reportProblem } from '../lib/report';
 import { sound } from '../lib/sound';
 import { verdictLine } from '../lib/verdict';
 import { ChallengeSheet } from './ChallengeSheet';
@@ -28,6 +29,8 @@ type ResultsProps = {
   data: ResultsResponse;
   /** The round was finished just now (not a card reopened later), so a top-three place gets a celebration. */
   celebrate?: boolean;
+  /** Opens the drawing screen, to make a challenge of your own. */
+  onCreate: (e: MouseEvent) => void;
 };
 
 /** Medals for the top three places, in order. */
@@ -45,7 +48,7 @@ const SHARE_LABELS: Record<ShareState, string> = {
 /** How many leaderboard rows fit on the card without scrolling. */
 const TOP_ROWS = 3;
 
-export const Results = ({ init, shapes, data, celebrate = false }: ResultsProps) => {
+export const Results = ({ init, shapes, data, celebrate = false, onCreate }: ResultsProps) => {
   const { result } = data;
   const podium = celebrate && onPodium(data.rank);
   // Sparkle once per card, even if React runs the effect again.
@@ -111,8 +114,14 @@ export const Results = ({ init, shapes, data, celebrate = false }: ResultsProps)
     <main className="screen results">
       <section className="card result-card">
         <p className="eyebrow">
-          Halve It #{init.number} · {prettyDate(init.date)}
-          {init.live ? '' : ' · past puzzle'}
+          {init.challenge ? (
+            <>Challenge by u/{init.challenge.creator}</>
+          ) : (
+            <>
+              Halve It #{init.number} · {prettyDate(init.date)}
+              {init.live ? '' : ' · past puzzle'}
+            </>
+          )}
         </p>
         <h1 className="total">
           <span className="total-label">Off by</span>{' '}
@@ -212,6 +221,12 @@ export const Results = ({ init, shapes, data, celebrate = false }: ResultsProps)
             </button>
           )}
         </div>
+        {loggedIn && (
+          <button className="join create-row" onClick={onCreate}>
+            <span>Create your own shapes and let others play it!</span>
+            <strong>Create</strong>
+          </button>
+        )}
         {loggedIn && !joined && (
           <button className="join" disabled={joining} onClick={() => void join()}>
             <span>Get tomorrow&rsquo;s shapes in your feed</span>
@@ -220,13 +235,19 @@ export const Results = ({ init, shapes, data, celebrate = false }: ResultsProps)
         )}
         <p className="next">
           {init.live && <>New shapes in {countdown} · </>}
-          <button className="link-btn" onClick={() => reportProblem(init.number)}>
-            Report a problem
-          </button>
+          {init.challenge ? (
+            <button className="link-btn" onClick={() => void reportChallenge()}>
+              Report this challenge
+            </button>
+          ) : (
+            <button className="link-btn" onClick={() => reportProblem(init.number)}>
+              Report a problem
+            </button>
+          )}
         </p>
       </footer>
       {challenging && (
-        <ChallengeSheet number={init.number} total={result.total} onClose={() => setChallenging(false)} />
+        <ChallengeSheet title={puzzleTitle(init)} total={result.total} onClose={() => setChallenging(false)} />
       )}
       {podium && (
         <>

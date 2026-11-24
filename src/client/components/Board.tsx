@@ -8,6 +8,7 @@ import {
   extendCut,
   shapePath,
 } from '../../shared/geometry';
+import { pointOnBoard } from '../lib/board';
 import { sound, startStretch } from '../lib/sound';
 
 type BoardProps = {
@@ -144,12 +145,7 @@ export const Board = ({
   const stretch = useRef<((length: number) => void) | null>(null);
   const path = shapePath(shape);
 
-  const locate = (e: PointerEvent): Pt | null => {
-    const matrix = svg.current?.getScreenCTM();
-    if (!matrix) return null;
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
-    return [p.x, p.y];
-  };
+  const locate = (e: PointerEvent): Pt | null => pointOnBoard(svg.current, e);
 
   const start = (e: PointerEvent<SVGSVGElement>) => {
     if (!onCut) return;
