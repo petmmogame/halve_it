@@ -1,22 +1,31 @@
 import { Hono } from 'hono';
 import { context, reddit } from '@devvit/web/server';
-import { isT1 } from '@devvit/web/shared';
+import { isT1, isT3 } from '@devvit/web/shared';
 import {
   type ApiError,
+  type ChallengeInfo,
+  type ChallengeResponse,
   type CutResponse,
   type DayResult,
   type InitResponse,
+  type ReportResponse,
   type ResultsResponse,
   SHAPES_PER_DAY,
   puzzleNumber,
+  puzzleTitle,
   scoreComment,
   totalError,
 } from '../../shared/api';
-import { type Shape, cutShare, isCut } from '../../shared/geometry';
+import { type DrawingProblem, SHAPES_PER_CHALLENGE, shapeFromDrawing } from '../../shared/drawing';
+import { type Pt, type Shape, cutShare, isCut } from '../../shared/geometry';
 import { shapeLabel } from '../../shared/outlines';
-import { forgetThread, postDate, resultsThread, today } from '../core/post';
+import { forgetThread, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
 import {
+  type Scope,
   buildResults,
+  claimDailyChallenge,
+  flagChallenge,
+  getChallenge,
   getProgress,
   getPuzzle,
   getResult,
@@ -24,6 +33,7 @@ import {
   markJoined,
   markShared,
   playerCount,
+  releaseDailyChallenge,
   saveCut,
   saveResult,
 } from '../core/store';
@@ -56,29 +66,70 @@ const score = (shapes: Shape[], cuts: unknown): DayResult | null => {
   return { cuts: clean, shares, total: totalError(shares), shared: false };
 };
 
+/** Everything a route needs about the puzzle this post holds. */
+type Puzzle = {
+  scope: Scope;
+  shapes: Shape[];
+  date: string;
+  number: number;
+  /** Today's daily puzzle: playing it counts towards the streak. */
+  live: boolean;
+  challenge: ChallengeInfo | null;
+};
+
+const ENDED = 'This challenge has ended. Challenges last 30 days.';
+
+/** The post's puzzle, or null for a challenge that has ended. */
+const loadPuzzle = async (now: string): Promise<Puzzle | null> => {
+  const at = postPuzzle();
+  if (at.kind === 'daily') {
+    const shapes = await getPuzzle(at.date);
+    return {
+      scope: at.scope,
+      shapes,
+      date: at.date,
+      number: puzzleNumber(at.date),
+      live: at.date === now,
+      challenge: null,
+    };
+  }
+  const challenge = await getChallenge(at.postId);
+  if (!challenge) return null;
+  return {
+    scope: at.scope,
+    shapes: challenge.shapes,
+    date: challenge.createdDate,
+    number: puzzleNumber(challenge.createdDate),
+    live: false,
+    challenge: { creator: challenge.creator },
+  };
+};
+
 api.get('/init', async (c) => {
-  const date = postDate();
   const now = today();
+  const puzzle = await loadPuzzle(now);
+  if (!puzzle) return c.json(fail(ENDED), 410);
+  const { scope, shapes } = puzzle;
   const user = await currentUser();
-  const [shapes, result, progress, streak, players] = await Promise.all([
-    getPuzzle(date),
-    user ? getResult(date, user.id) : null,
-    user ? getProgress(date, user.id) : [],
+  const [result, progress, streak, players] = await Promise.all([
+    user ? getResult(scope, user.id) : null,
+    user ? getProgress(scope, user.id) : [],
     user ? getStreak(user.id, now) : 0,
-    playerCount(date),
+    playerCount(scope),
   ]);
   return c.json<InitResponse>({
-    date,
-    number: puzzleNumber(date),
+    date: puzzle.date,
+    number: puzzle.number,
     shapes,
     labels: shapes.map(shapeLabel),
-    live: date === now,
+    live: puzzle.live,
     username: user?.name ?? null,
     result,
     progress: result ? [] : progress,
     streak,
     players,
-    results: user && result ? await buildResults(date, result, user, now) : null,
+    results: user && result ? await buildResults(scope, result, user, now) : null,
+    challenge: puzzle.challenge,
   });
 });
 
@@ -87,9 +138,10 @@ api.get('/init', async (c) => {
  * order, so leaving and coming back resumes the round rather than restarting it.
  */
 api.post('/cut', async (c) => {
-  const date = postDate();
   const user = await currentUser();
   if (!user) return c.json(fail('Log in to save your cuts.'), 401);
+  const puzzle = await loadPuzzle(today());
+  if (!puzzle) return c.json(fail(ENDED), 410);
   const body = await c.req
     .json<{ index?: unknown; cut?: unknown }>()
     .catch(() => ({ index: undefined, cut: undefined }));
@@ -97,44 +149,45 @@ api.post('/cut', async (c) => {
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= SHAPES_PER_DAY) {
     return c.json(fail('That shape does not exist.'), 400);
   }
-  if (await getResult(date, user.id)) return c.json(fail('You have already played this puzzle.'), 409);
+  if (await getResult(puzzle.scope, user.id)) return c.json(fail('You have already played this puzzle.'), 409);
 
-  const progress = await getProgress(date, user.id);
+  const progress = await getProgress(puzzle.scope, user.id);
   // Already cut: the first cut stands, whatever this one was.
   const standing = progress[index];
   if (standing) return c.json<CutResponse>({ cut: standing });
   if (index !== progress.length) return c.json(fail(`Cut shape ${progress.length + 1} first.`), 409);
 
-  const shape = (await getPuzzle(date))[index];
+  const shape = puzzle.shapes[index];
   if (!shape || !isCut(cut) || cutShare(shape, cut) === null) {
     return c.json(fail('That cut misses the shape.'), 400);
   }
-  return c.json<CutResponse>({ cut: await saveCut(date, user.id, index, cut) });
+  return c.json<CutResponse>({ cut: await saveCut(puzzle.scope, user.id, index, cut) });
 });
 
 api.post('/submit', async (c) => {
-  const date = postDate();
   const now = today();
+  const puzzle = await loadPuzzle(now);
+  if (!puzzle) return c.json(fail(ENDED), 410);
+  const { scope, shapes } = puzzle;
   const user = await currentUser();
   if (!user) {
     const body = await c.req.json<{ cuts?: unknown }>().catch(() => ({ cuts: undefined }));
-    const scored = score(await getPuzzle(date), body.cuts);
+    const scored = score(shapes, body.cuts);
     if (!scored) return c.json(fail('Those cuts could not be read.'), 400);
-    return c.json<ResultsResponse>(await buildResults(date, scored, null, now));
+    return c.json<ResultsResponse>(await buildResults(scope, scored, null, now));
   }
 
   // Already played: the stored result stands.
-  const played = await getResult(date, user.id);
-  if (played) return c.json<ResultsResponse>(await buildResults(date, played, user, now));
+  const played = await getResult(scope, user.id);
+  if (played) return c.json<ResultsResponse>(await buildResults(scope, played, user, now));
 
   // Score the cuts saved as they were made, not whatever this request sends.
-  const [shapes, progress] = await Promise.all([getPuzzle(date), getProgress(date, user.id)]);
-  const scored = score(shapes, progress);
+  const scored = score(shapes, await getProgress(scope, user.id));
   if (!scored) return c.json(fail('Cut all five shapes first.'), 409);
-  await saveResult(date, user.id, user.name, scored, date === now);
+  await saveResult(scope, user.id, user.name, scored, puzzle.live ? puzzle.date : null);
   // Another tab may have finished first; the stored result wins.
-  const saved = (await getResult(date, user.id)) ?? scored;
-  return c.json<ResultsResponse>(await buildResults(date, saved, user, now));
+  const saved = (await getResult(scope, user.id)) ?? scored;
+  return c.json<ResultsResponse>(await buildResults(scope, saved, user, now));
 });
 
 /**
@@ -142,14 +195,15 @@ api.post('/submit', async (c) => {
  * results thread. Only ever triggered by the player tapping the button in the game.
  */
 api.post('/share', async (c) => {
-  const date = postDate();
+  const puzzle = await loadPuzzle(today());
+  if (!puzzle) return c.json(fail(ENDED), 410);
   const user = await currentUser();
   const { postId } = context;
-  const result = user ? await getResult(date, user.id) : null;
+  const result = user ? await getResult(puzzle.scope, user.id) : null;
   if (!user || !result || !postId) return c.json(fail('Play this puzzle first.'), 400);
   if (result.shared) return c.json({ status: 'ok' });
 
-  const text = scoreComment(puzzleNumber(date), result);
+  const text = scoreComment(puzzleTitle(puzzle), result);
   const reply = async (): Promise<void> => {
     const thread = await resultsThread(postId);
     if (!isT1(thread)) throw new Error(`Not a comment id: ${thread}`);
@@ -166,7 +220,7 @@ api.post('/share', async (c) => {
     console.error('Failed to post result comment', error);
     return c.json(fail('Could not post your comment. Try again in a moment.'), 500);
   }
-  await markShared(date, user.id, result);
+  await markShared(puzzle.scope, user.id, result);
   return c.json({ status: 'ok' });
 });
 
@@ -182,4 +236,83 @@ api.post('/join', async (c) => {
   }
   await markJoined(user.id);
   return c.json({ joined: true });
+});
+
+/* ---------------------------------------------------------------- */
+/* Player-made challenges                                            */
+/* ---------------------------------------------------------------- */
+
+const PROBLEM_TEXT: Record<DrawingProblem, string> = {
+  'too-small': 'is too small',
+  crossing: 'crosses its own line',
+  unfair: 'is too thin to cut fairly',
+};
+
+/** A drawn loop from the request: a few hundred points at most, all on or near the board. */
+const readLoop = (value: unknown): Pt[] | null => {
+  if (!Array.isArray(value) || value.length < 3 || value.length > 400) return null;
+  const pts: Pt[] = [];
+  for (const p of value) {
+    if (!Array.isArray(p) || p.length !== 2) return null;
+    const [x, y]: unknown[] = p;
+    if (typeof x !== 'number' || typeof y !== 'number' || !(x >= -10 && x <= 110 && y >= -10 && y <= 110)) {
+      return null;
+    }
+    pts.push([x, y]);
+  }
+  return pts;
+};
+
+/**
+ * Posts a player's five drawn shapes as a challenge for others to play. Each
+ * shape is checked again here; each player may post one challenge a day.
+ */
+api.post('/challenge', async (c) => {
+  const user = await currentUser();
+  if (!user) return c.json(fail('Log in to post a challenge.'), 401);
+  const body = await c.req.json<{ shapes?: unknown }>().catch(() => ({ shapes: undefined }));
+  const drawn = body.shapes;
+  if (!Array.isArray(drawn) || drawn.length !== SHAPES_PER_CHALLENGE) {
+    return c.json(fail(`Draw all ${SHAPES_PER_CHALLENGE} shapes first.`), 400);
+  }
+  const shapes: Shape[] = [];
+  for (const [i, value] of drawn.entries()) {
+    const loop = readLoop(value);
+    const made = loop ? shapeFromDrawing(loop) : { problem: 'too-small' as const };
+    if ('problem' in made) return c.json(fail(`Shape ${i + 1} ${PROBLEM_TEXT[made.problem]}. Redraw it.`), 400);
+    shapes.push(made.shape);
+  }
+
+  const date = today();
+  if (!(await claimDailyChallenge(user.id, date))) {
+    return c.json(fail("You've already posted a challenge today. Come back tomorrow!"), 429);
+  }
+  try {
+    return c.json<ChallengeResponse>({ url: await postChallenge(user.name, shapes, date) });
+  } catch (error) {
+    console.error(`Failed to post a challenge for ${user.name}`, error);
+    await releaseDailyChallenge(user.id, date);
+    return c.json(fail('Could not post your challenge. Try again in a moment.'), 502);
+  }
+});
+
+/** Reports on a challenge, from different players, that take it down: more than three. */
+const REPORTS_TO_REMOVE = 4;
+
+/** Reports a challenge as inappropriate; enough reports remove the post. */
+api.post('/report', async (c) => {
+  const at = postPuzzle();
+  if (at.kind !== 'challenge') return c.json(fail('Only player challenges can be reported here.'), 400);
+  const user = await currentUser();
+  if (!user) return c.json(fail('Log in to report a challenge.'), 401);
+  const reports = await flagChallenge(at.postId, user.id);
+  if (reports < REPORTS_TO_REMOVE || !isT3(at.postId)) return c.json<ReportResponse>({ removed: false });
+  try {
+    await (await reddit.getPostById(at.postId)).remove();
+    console.log(`Removed challenge ${at.postId} after ${reports} reports`);
+    return c.json<ReportResponse>({ removed: true });
+  } catch (error) {
+    console.error(`Could not remove reported challenge ${at.postId}`, error);
+    return c.json<ReportResponse>({ removed: false });
+  }
 });

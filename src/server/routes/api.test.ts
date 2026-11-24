@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type CutResponse, type InitResponse, type ResultsResponse, SHAPES_PER_DAY } from '../../shared/api';
-import { type Cut, type Shape, halvingCut, roundedShape } from '../../shared/geometry';
+import {
+  type ChallengeResponse,
+  type CutResponse,
+  type InitResponse,
+  type ReportResponse,
+  type ResultsResponse,
+  SHAPES_PER_DAY,
+} from '../../shared/api';
+import { type Cut, type Pt, type Shape, halvingCut, roundedShape } from '../../shared/geometry';
 import { shapesForDate } from '../../shared/shapes';
 
 const DATE = '2026-11-20';
@@ -46,6 +53,14 @@ const fake = vi.hoisted(() => {
       strings.set(key, value);
       return 'OK';
     },
+    del: async (...names: string[]) => {
+      for (const name of names) {
+        hashes.delete(name);
+        sorted.delete(name);
+        strings.delete(name);
+      }
+    },
+    hLen: async (key: string) => hash(key).size,
     incrBy: async (key: string, by: number) => {
       const next = Number(strings.get(key) ?? 0) + by;
       strings.set(key, String(next));
@@ -54,23 +69,42 @@ const fake = vi.hoisted(() => {
   };
   /** Post data merged onto posts, in order: [post id, data]. */
   const merged: [string, unknown][] = [];
+  /** Options passed to submitCustomPost, and posts removed, in order. */
+  const submitted: Record<string, unknown>[] = [];
+  const removed: string[] = [];
+  /** The request context; tests switch player or post by changing it. */
+  const context: { userId: string; username?: string | undefined; postId: string; postData: Record<string, unknown> } = {
+    userId: 't2_player',
+    postId: 't3_post',
+    postData: { date: '2026-11-20' },
+  };
   const clear = () => {
     merged.length = 0;
+    submitted.length = 0;
+    removed.length = 0;
+    Object.assign(context, { userId: 't2_player', username: undefined, postId: 't3_post', postData: { date: '2026-11-20' } });
     hashes.clear();
     sorted.clear();
     strings.clear();
   };
-  return { redis, clear, strings, merged };
+  return { redis, clear, strings, merged, submitted, removed, context };
 });
 
 vi.mock('@devvit/web/server', () => ({
   redis: fake.redis,
-  context: { userId: 't2_player', postId: 't3_post', postData: { date: '2026-11-20' } },
+  context: fake.context,
   reddit: {
     getCurrentUsername: async () => 'player',
+    submitCustomPost: async (options: Record<string, unknown>) => {
+      fake.submitted.push(options);
+      return { id: 't3_challenge', url: 'https://www.reddit.com/r/halve_it_dev/comments/challenge/' };
+    },
     getPostById: async (id: string) => ({
       mergePostData: async (postData: unknown) => {
         fake.merged.push([id, postData]);
+      },
+      remove: async () => {
+        fake.removed.push(id);
       },
     }),
   },
@@ -208,5 +242,99 @@ describe('the post preview', () => {
     const first = shapesForDate(DATE)[0];
     if (!first) throw new Error(`No shapes on ${DATE}`);
     expect(fake.merged).toEqual([['t3_post', { date: DATE, firstShape: JSON.stringify(roundedShape(first)) }]]);
+  });
+});
+
+describe('player challenges', () => {
+  beforeEach(() => fake.clear());
+
+  /** A loop as a finger would trace it round an ellipse. */
+  const loop = (rx: number, ry: number): Pt[] =>
+    Array.from({ length: 90 }, (_, i): Pt => {
+      const t = (i / 90) * Math.PI * 2;
+      return [50 + Math.cos(t) * rx, 50 + Math.sin(t) * ry];
+    });
+  const drawings = [loop(30, 20), loop(25, 25), loop(32, 16), loop(20, 28), loop(28, 22)];
+
+  const onChallenge = () => {
+    Object.assign(fake.context, { postId: 't3_challenge', postData: { date: '2026-11-24', kind: 'challenge' } });
+  };
+  const asPlayer = (n: number) => Object.assign(fake.context, { userId: `t2_p${n}`, username: `p${n}` });
+
+  it('posts five fair drawings as a challenge from the player', async () => {
+    const res = await post('/challenge', { shapes: drawings });
+    const body: ChallengeResponse = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.url).toContain('/comments/challenge');
+    const sent = fake.submitted[0];
+    expect(sent?.runAs).toBe('USER');
+    expect(sent?.title).toBe('Halve It challenge by u/player');
+    expect(sent?.userGeneratedContent).toEqual({ text: 'Halve It challenge by u/player' });
+    const saved = JSON.parse(fake.strings.get('challenge:t3_challenge') ?? '{}');
+    expect(saved.creator).toBe('player');
+    expect(saved.shapes).toHaveLength(5);
+  });
+
+  it('refuses a drawing that crosses itself, naming the shape', async () => {
+    const eight = Array.from({ length: 90 }, (_, i): Pt => {
+      const t = (i / 90) * Math.PI * 2;
+      return [50 + Math.sin(t) * 30, 50 + Math.sin(t) * Math.cos(t) * 25];
+    });
+    const res = await post('/challenge', { shapes: [drawings[0], eight, ...drawings.slice(2)] });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe('Shape 2 crosses its own line. Redraw it.');
+    expect(fake.submitted).toHaveLength(0);
+  });
+
+  it('lets each player post one challenge a day', async () => {
+    expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
+    const again = await post('/challenge', { shapes: drawings });
+
+    expect(again.status).toBe(429);
+    expect(fake.submitted).toHaveLength(1);
+  });
+
+  it('plays a challenge on its own leaderboard, without touching the streak', async () => {
+    await post('/challenge', { shapes: drawings });
+    onChallenge();
+    const init: InitResponse = await (await api.request('/init')).json();
+    expect(init.challenge).toEqual({ creator: 'player' });
+
+    for (const [i, shape] of init.shapes.entries()) {
+      expect((await post('/cut', { index: i, cut: halvingCut(shape, 0.5 + i, 48) })).status).toBe(200);
+    }
+    const results: ResultsResponse = await (await post('/submit', {})).json();
+
+    expect(results.rank).toBe(1);
+    expect(results.result.total).toBeCloseTo(10, 0);
+    expect(await fake.redis.zCard('day:2026-11-20:board')).toBe(0);
+    expect(await fake.redis.hGet('user:t2_player', 'streak')).toBeUndefined();
+  });
+
+  it('says a challenge has ended once its shapes have expired', async () => {
+    onChallenge();
+    const res = await api.request('/init');
+    expect(res.status).toBe(410);
+    expect((await res.json()).message).toContain('ended');
+  });
+
+  it('removes a challenge on its fourth report, counting each player once', async () => {
+    onChallenge();
+    for (const n of [1, 2, 3, 3]) {
+      asPlayer(n);
+      const report: ReportResponse = await (await post('/report', {})).json();
+      expect(report.removed).toBe(false);
+    }
+    asPlayer(4);
+    const fourth: ReportResponse = await (await post('/report', {})).json();
+
+    expect(fourth.removed).toBe(true);
+    expect(fake.removed).toEqual(['t3_challenge']);
+  });
+
+  it('only takes reports on player challenges', async () => {
+    expect((await post('/report', {})).status).toBe(400);
   });
 });
