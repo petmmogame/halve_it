@@ -1707,6 +1707,14 @@ button:focus-visible {
   opacity: 0.6;
 }
 
+/* A piece too small to keep, in the warning colour so it's found at once. */
+.paper-too-small {
+  fill: #ff7a62;
+  stroke: #ffb3a6;
+  stroke-width: 0.5;
+  stroke-linejoin: round;
+}
+
 .step.drawn {
   color: var(--paper-a);
 }

@@ -20,7 +20,7 @@ import { Mini } from './Mini';
 const PROBLEMS: Record<DrawingProblem, string> = {
   'too-small': 'Too small yet. Keep drawing to make it bigger.',
   'too-thin': 'Part of it is too thin to cut fairly. Make it chunkier, or undo.',
-  'piece-too-small': 'One piece is too small. Make it bigger, or undo it.',
+  'piece-too-small': 'Red means too small. Make it bigger, or undo it.',
   'too-narrow': 'It is too long and narrow. Make it wider, or undo.',
   'too-close': 'Two pieces overlap. Undo one.',
   'bad-hole': 'It has a hole that can’t be cut fairly. Undo.',
@@ -104,6 +104,7 @@ export const Create = () => {
       <div className="board-wrap">
         <DrawBoard
           outline={drawing.outline}
+          smallPieces={drawing.smallPieces}
           onDrawn={drawn}
           label={`Drawing shape ${index + 1} of ${SHAPES_PER_CHALLENGE}`}
         />

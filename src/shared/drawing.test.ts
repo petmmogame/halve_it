@@ -62,6 +62,22 @@ describe('shapes drawn by players', () => {
     expect(drawingFromLoops([loop(40, 50, 25, 22), loop(85, 85, 3, 3)]).problem).toBe('piece-too-small');
   });
 
+  it('points out which pieces are too small, even when an added piece pushed them under', () => {
+    // On their own, the big piece and the small one pass; a third big piece leaves the small one under 6%.
+    const big = loop(30, 35, 25, 25);
+    const small = loop(80, 15, 8.5, 8.5);
+    expect(drawingFromLoops([big, small]).problem).toBeNull();
+    const drawing = drawingFromLoops([big, small, loop(68, 72, 25, 25)]);
+    expect(drawing.problem).toBe('piece-too-small');
+    expect(drawing.smallPieces).toHaveLength(1);
+    const flagged = drawing.outline[drawing.smallPieces[0] ?? -1];
+    expect(flagged?.pts.every(([x, y]) => x > 70 && y < 25)).toBe(true);
+  });
+
+  it('flags no pieces when the drawing is fair', () => {
+    expect(drawingFromLoops([loop(40, 50, 25, 22)]).smallPieces).toEqual([]);
+  });
+
   it('gives the same shape every time for the same loops, so the server can check it again', () => {
     const loops = [tidyLoop(loop(45, 50, 25, 20)), tidyLoop(loop(60, 40, 12, 12))];
     expect(drawingFromLoops(loops)).toEqual(drawingFromLoops(loops));

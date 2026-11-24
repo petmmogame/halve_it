@@ -5,7 +5,7 @@
  * screen uses this for instant feedback; the server runs it again on the same
  * loops, so a challenge can only ever hold shapes that pass.
  */
-import { type Pt, type Ring, type Shape, ringArea } from './geometry';
+import { type Pt, type Ring, type Shape, ringArea, shapeArea } from './geometry';
 import { OUTLINE_QUALITY, type Quality, type QualityProblem, fit, qualityProblem } from './quality';
 import { outerOutlines } from './trace';
 
@@ -23,11 +23,13 @@ const MIN_PIECE_AREA = 2;
 const GRID = 300;
 const CELL = 100 / GRID;
 
+/** Every separate piece of a drawing must hold at least this share of its area. */
+const MIN_PIECE_SHARE = 0.06;
 /**
  * Drawings follow the outline limits, except that pieces may sit as close as
  * the player likes, and each piece needs only 6% of the area, however many.
  */
-const DRAWING_QUALITY: Quality = { ...OUTLINE_QUALITY, minGap: 0, minPieceShare: 0, minPieceShareEach: 0.06 };
+const DRAWING_QUALITY: Quality = { ...OUTLINE_QUALITY, minGap: 0, minPieceShare: 0, minPieceShareEach: MIN_PIECE_SHARE };
 
 export type DrawingProblem = 'too-small' | QualityProblem;
 
@@ -37,6 +39,8 @@ export type Drawing = {
   /** The puzzle shape, centred and sized like every other; null until the drawing is fair. */
   shape: Shape | null;
   problem: DrawingProblem | null;
+  /** Which outline pieces are too small, so the mat can point them out. */
+  smallPieces: number[];
 };
 
 const distanceToSegment = (p: Pt, a: Pt, b: Pt): number => {
@@ -140,15 +144,22 @@ export const drawingFromLoops = (loops: readonly (readonly Pt[])[]): Drawing => 
     .map((cells) => cells.map((p): Pt => [p[0] * CELL, p[1] * CELL]))
     .filter((pts) => ringArea(pts) >= MIN_PIECE_AREA)
     .map((pts) => ({ hole: false, pts: simplifyTo(pts, 0.5, MAX_OUTLINE_POINTS) }));
-  if (outline.length === 0) return { outline, shape: null, problem: 'too-small' };
+  if (outline.length === 0) return { outline, shape: null, problem: 'too-small', smallPieces: [] };
 
   const all = outline.flatMap((r) => r.pts);
   const xs = all.map((p) => p[0]);
   const ys = all.map((p) => p[1]);
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-  if (span < MIN_SPAN) return { outline, shape: null, problem: 'too-small' };
+  if (span < MIN_SPAN) return { outline, shape: null, problem: 'too-small', smallPieces: [] };
 
   const shape: Shape = { kind: 'drawn', rings: fit(outline, 0) };
   const problem = qualityProblem(shape, DRAWING_QUALITY);
-  return problem ? { outline, shape: null, problem } : { outline, shape, problem: null };
+  if (!problem) return { outline, shape, problem: null, smallPieces: [] };
+  // The fitted rings keep the outline's order, so their indexes name the pieces on the mat.
+  const total = shapeArea(shape);
+  const smallPieces =
+    problem === 'piece-too-small'
+      ? shape.rings.flatMap((ring, i) => (ringArea(ring.pts) / total < MIN_PIECE_SHARE ? [i] : []))
+      : [];
+  return { outline, shape: null, problem, smallPieces };
 };
