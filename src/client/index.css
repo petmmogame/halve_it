@@ -1223,11 +1223,6 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.stats small.of {
-  display: block;
-  margin-top: -2px;
-}
-
 .stats small {
   font-family: var(--sans);
   font-size: 12px;

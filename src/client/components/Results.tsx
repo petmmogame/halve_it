@@ -147,16 +147,7 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
         <dl className="stats">
           <div>
             <dt>Rank</dt>
-            <dd>
-              {data.rank ? (
-                <>
-                  {data.rank.toLocaleString()}
-                  <small className="of">of {data.players.toLocaleString()}</small>
-                </>
-              ) : (
-                '–'
-              )}
-            </dd>
+            <dd>{data.rank ? data.rank.toLocaleString() : '–'}</dd>
           </div>
           <div>
             <dt>Streak</dt>
