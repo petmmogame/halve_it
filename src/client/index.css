@@ -199,6 +199,8 @@ button:focus-visible {
    Logo: the original cut on a 5s loop. The blade crosses (0.7s), the
    halves drift apart (from 0.25s, over 0.9s), and only once they are
    apart does the wordmark pop. They hold apart, then close for the next cut.
+   The pop lives in each half's own animation: animating the wordmark as a
+   whole stopped the halves moving in some browsers.
    ====================================================================== */
 
 .logo {
@@ -212,7 +214,6 @@ button:focus-visible {
 
 .logo-large {
   font-size: 48px;
-  animation: logo-pop 5s ease-in-out both infinite;
 }
 
 .logo-small {
@@ -285,20 +286,32 @@ button:focus-visible {
   }
 }
 
-/* The halves part along the cut's normal, so letters never look doubled. */
+/*
+ * The halves part along the cut's normal, so letters never look doubled,
+ * then pop together. Both halves fill the same box, so they scale about
+ * the same centre and stay lined up.
+ */
 @keyframes logo-top {
   0%,
   94%,
   100% {
-    transform: none;
+    transform: translate(0, 0) scale(1);
   }
   5% {
-    transform: none;
+    transform: translate(0, 0) scale(1);
     animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
   }
   23%,
+  24%,
+  38%,
   86% {
-    transform: translate(-0.015em, -0.12em);
+    transform: translate(-0.015em, -0.12em) scale(1);
+  }
+  29% {
+    transform: translate(-0.015em, -0.12em) scale(1.14);
+  }
+  34% {
+    transform: translate(-0.015em, -0.12em) scale(0.97);
   }
 }
 
@@ -306,31 +319,23 @@ button:focus-visible {
   0%,
   94%,
   100% {
-    transform: none;
+    transform: translate(0, 0) scale(1);
   }
   5% {
-    transform: none;
+    transform: translate(0, 0) scale(1);
     animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
   }
   23%,
-  86% {
-    transform: translate(0.015em, 0.12em);
-  }
-}
-
-/* Once the halves are apart, the wordmark pops out and settles. */
-@keyframes logo-pop {
-  0%,
   24%,
   38%,
-  100% {
-    transform: none;
+  86% {
+    transform: translate(0.015em, 0.12em) scale(1);
   }
   29% {
-    transform: scale(1.14);
+    transform: translate(0.015em, 0.12em) scale(1.14);
   }
   34% {
-    transform: scale(0.97);
+    transform: translate(0.015em, 0.12em) scale(0.97);
   }
 }
 
