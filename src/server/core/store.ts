@@ -191,11 +191,6 @@ export const buildResults = async (
     user ? redis.hMGet(keys.user(user.id), ['joined']) : Promise.resolve([]),
   ]);
   const top: LeaderRow[] = leaders.map((row) => ({ name: row.member, total: row.score / 10 }));
-
-  // Everyone ranked below the player cut less cleanly. Worked out from the rank
-  // alone, so this stays one cheap lookup however many people play.
-  const others = players - 1;
-  const worse = rank === undefined ? 0 : players - rank - 1;
   return {
     result,
     rank: rank === undefined ? null : rank + 1,
@@ -203,7 +198,6 @@ export const buildResults = async (
     average: players > 0 && sum ? Math.round(Number(sum) / players) / 10 : null,
     streak,
     top,
-    sharperThan: rank !== undefined && others > 0 ? Math.round((worse / others) * 100) : null,
     joined: prefs[0] === '1',
   };
 };

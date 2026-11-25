@@ -16,7 +16,6 @@ import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import { reportChallenge, reportProblem } from '../lib/report';
 import { sound } from '../lib/sound';
-import { verdictLine } from '../lib/verdict';
 import { ChallengeSheet } from './ChallengeSheet';
 import { Confetti } from './Confetti';
 import { PodiumMessage } from './PodiumMessage';
@@ -103,9 +102,6 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
     }
   };
 
-  // Seeded by player, day and score: stable when reopened, different after a replay.
-  const verdict = verdictLine(data.sharperThan, `${init.date}:${init.username ?? 'guest'}:${result.total}`);
-
   const top = data.top.slice(0, TOP_ROWS);
   const inTop = top.some((row) => row.name === init.username);
   const loggedIn = init.username !== null;
@@ -130,7 +126,6 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
             <span className="total-unit">%</span>
           </span>
         </h1>
-        <p className="verdict-line">{verdict}</p>
 
         <ol className="recap recap-static" aria-label="Your five cuts">
           {result.shares.map((s, i) => {

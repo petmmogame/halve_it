@@ -86,7 +86,6 @@ const rankAmongRivals = (r: DayResult) => {
     players,
     average: Math.round(((others.reduce((sum, t) => sum + t, 0) + r.total) / players) * 10) / 10,
     top: [...RIVALS, { name: 'PetMMO', total: r.total }].sort((a, b) => a.total - b.total).slice(0, 3),
-    sharperThan: Math.round(((others.length - better) / others.length) * 100),
   };
 };
 
@@ -118,7 +117,7 @@ const mockApi = (): Plugin => ({
         joined: false,
         // The huge day keeps fixed numbers, to check how very large ones fit.
         ...(state === 'huge'
-          ? { rank: 938_300, players: 1_000_002, average: 11.4, top: RIVALS, sharperThan: 6 }
+          ? { rank: 938_300, players: 1_000_002, average: 11.4, top: RIVALS }
           : rankAmongRivals(r)),
       });
       if (req.url.startsWith('/api/init')) {

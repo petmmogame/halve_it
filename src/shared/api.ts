@@ -104,8 +104,6 @@ export type ResultsResponse = {
   average: number | null;
   streak: number;
   top: LeaderRow[];
-  /** Share of other players this result beat, 0..100; null until someone else plays. */
-  sharperThan: number | null;
   /** Whether the player joined the subreddit from the game. */
   joined: boolean;
 };
