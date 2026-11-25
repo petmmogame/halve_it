@@ -5,8 +5,9 @@ import {
   type Drawing,
   type DrawingProblem,
   SHAPES_PER_CHALLENGE,
+  MAX_LOOPS,
+  addLoop,
   drawingFromLoops,
-  tidyLoop,
 } from '../../shared/drawing';
 import type { Pt } from '../../shared/geometry';
 import { getJson } from '../lib/api';
@@ -52,7 +53,9 @@ export const Create = () => {
   };
 
   const drawn = (loop: Pt[]) => {
-    const made = redraw([...mine, tidyLoop(loop)]);
+    const next = addLoop(mine, loop);
+    if (next.length === mine.length) return;
+    const made = redraw(next);
     if (made.shape) sound.snip();
   };
 
@@ -83,7 +86,9 @@ export const Create = () => {
     postError ??
     (mine.length === 0
       ? 'Drag loops on the mat to draw a shape. Each one adds to it.'
-      : drawing.problem
+      : mine.length >= MAX_LOOPS
+        ? 'That’s the most loops one shape can hold. Undo, or move on.'
+        : drawing.problem
         ? PROBLEMS[drawing.problem]
         : 'Keep drawing to add to it, or move on.');
 

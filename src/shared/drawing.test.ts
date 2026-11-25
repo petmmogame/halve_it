@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawingFromLoops, tidyLoop } from './drawing';
+import { MAX_LOOPS, addLoop, drawingFromLoops, tidyLoop } from './drawing';
 import { type Pt, shapeArea } from './geometry';
 
 /** A loop as a finger would trace it: many close points round an ellipse. */
@@ -124,6 +124,17 @@ describe('shapes drawn by players', () => {
     expect(drawing.problem).toBe('too-thin');
     expect(drawing.shape).toBeNull();
     expect(drawing.outline.length).toBeGreaterThan(0);
+  });
+
+  it('drops a stroke that encloses nothing, as the server would refuse it', () => {
+    const straight = Array.from({ length: 30 }, (_, i): Pt => [10 + i * 2, 20 + i]);
+    expect(addLoop([], straight)).toEqual([]);
+  });
+
+  it('adds no loops past the limit the server accepts', () => {
+    const full = Array.from({ length: MAX_LOOPS }, () => tidyLoop(loop(50, 50, 10, 10)));
+    expect(addLoop(full, loop(30, 30, 10, 10))).toHaveLength(MAX_LOOPS);
+    expect(addLoop(full.slice(1), loop(30, 30, 10, 10))).toHaveLength(MAX_LOOPS);
   });
 
   it('tidies a loop: on the board, rounded, and within the point limit', () => {

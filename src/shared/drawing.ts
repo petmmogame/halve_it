@@ -114,6 +114,16 @@ export const tidyLoop = (drawn: readonly Pt[]): Pt[] =>
   simplifyTo(drawn.map(onBoard), 0.25, MAX_LOOP_POINTS).map((p): Pt => [round(p[0]), round(p[1])]);
 
 /**
+ * A shape's loops with one more drawn, tidied, exactly as the server will
+ * accept them: a stroke that tidies to a line (fewer than 3 points) encloses
+ * nothing and is dropped, and nothing is added past the loop limit.
+ */
+export const addLoop = (loops: readonly Pt[][], drawn: readonly Pt[]): Pt[][] => {
+  const loop = tidyLoop(drawn);
+  return loop.length < 3 || loops.length >= MAX_LOOPS ? [...loops] : [...loops, loop];
+};
+
+/**
  * Fills each closed loop onto the grid. Inside means the loop winds round the
  * cell at least once, so a loop that crosses itself still fills everything it
  * encircles; loops that overlap simply merge.

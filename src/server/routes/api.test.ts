@@ -289,6 +289,15 @@ describe('player challenges', () => {
     expect(fake.submitted).toHaveLength(0);
   });
 
+  it('says when a drawing could not be read, rather than calling it too small', async () => {
+    const line: Pt[] = [[10, 10], [90, 90]];
+    const res = await post('/challenge', { shapes: [drawings[0], drawings[1], [loop(32, 16), line], ...drawings.slice(3)] });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe('Shape 3 couldn’t be read. Redraw it.');
+    expect(fake.submitted).toHaveLength(0);
+  });
+
   it('lets each player post one challenge a day', async () => {
     expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
     const again = await post('/challenge', { shapes: drawings });

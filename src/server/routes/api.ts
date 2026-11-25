@@ -294,10 +294,9 @@ api.post('/challenge', async (c) => {
   const shapes: Shape[] = [];
   for (const [i, value] of drawn.entries()) {
     const loops = readLoops(value);
-    const drawing = loops ? drawingFromLoops(loops) : null;
-    if (!drawing?.shape) {
-      return c.json(fail(`Shape ${i + 1} ${PROBLEM_TEXT[drawing?.problem ?? 'too-small']}. Redraw it.`), 400);
-    }
+    if (!loops) return c.json(fail(`Shape ${i + 1} couldn’t be read. Redraw it.`), 400);
+    const drawing = drawingFromLoops(loops);
+    if (!drawing.shape) return c.json(fail(`Shape ${i + 1} ${PROBLEM_TEXT[drawing.problem ?? 'too-small']}. Redraw it.`), 400);
     shapes.push(drawing.shape);
   }
 
