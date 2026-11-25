@@ -196,9 +196,9 @@ button:focus-visible {
 }
 
 /* ======================================================================
-   Logo: the original cut on a 5s loop. The blade crosses (0.7s), the
-   halves drift apart (from 0.25s, over 0.9s), and only once they are
-   apart does the wordmark pop. They hold apart, then close for the next cut.
+   Logo, on a 4s loop: the wordmark pops out; while it's big the blade
+   crosses and the halves part; then it pops back and the halves close as
+   it does, and it rests whole until the next cut.
    ====================================================================== */
 
 .logo {
@@ -210,8 +210,10 @@ button:focus-visible {
   letter-spacing: -0.03em;
 }
 
+/* Each animation is named in full: the minifier turns a shorthand with no name into `none`. */
 .logo-large {
   font-size: 48px;
+  animation: logo-pop 4s ease-in-out both infinite;
 }
 
 .logo-small {
@@ -223,31 +225,36 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+/* The cut runs from 64% of the height at the left edge (-5%) to 40% at the right (105%). */
 .logo-top {
   color: var(--paper-a);
   clip-path: polygon(-5% -10%, 105% -10%, 105% 40%, -5% 64%);
-  /* Each animation is named in full: the minifier turns a shorthand with no name into `none`. */
-  animation: logo-top 5s ease-in-out both infinite;
+  animation: logo-top 4s ease-in-out both infinite;
 }
 
 .logo-bottom {
   color: var(--paper-b);
   clip-path: polygon(-5% 64%, 105% 40%, 105% 110%, -5% 110%);
-  animation: logo-bottom 5s ease-in-out both infinite;
+  animation: logo-bottom 4s ease-in-out both infinite;
 }
 
+/*
+ * The blade lies exactly on the cut: it starts where the cut line meets
+ * x = -6% (64.2% down), and the wordmark is 3.37em by 1em, so the cut
+ * climbs at atan(0.24 / (1.1 * 3.37)) = 3.7 degrees.
+ */
 .logo-blade {
   position: absolute;
   left: -6%;
   right: -6%;
-  top: 52%;
+  top: calc(64.2% - 1px);
   height: 2px;
   border-radius: 2px;
   background: var(--blade);
   box-shadow: 0 0 8px var(--blade);
-  transform: rotate(-5deg) scaleX(0);
+  transform: rotate(-3.7deg) scaleX(0);
   transform-origin: left center;
-  animation: logo-blade 5s linear both infinite;
+  animation: logo-blade 4s linear both infinite;
 }
 
 /* In the compact header the wordmark stays whole: a split reads as noise at that size. */
@@ -261,79 +268,75 @@ button:focus-visible {
   animation: none;
 }
 
-/* The blade crosses, then fades; it shrinks back only once it's invisible. */
+/* Out, held while the cut happens, back with a small settle, then rest. */
+@keyframes logo-pop {
+  0%,
+  46%,
+  100% {
+    transform: none;
+  }
+  12%,
+  30% {
+    transform: scale(1.14);
+  }
+  40% {
+    transform: scale(0.97);
+  }
+}
+
+/* The blade crosses once the wordmark is out, then fades; it shrinks back only once it's invisible. */
 @keyframes logo-blade {
   0%,
-  1% {
-    transform: rotate(-5deg) scaleX(0);
+  10% {
+    transform: rotate(-3.7deg) scaleX(0);
     opacity: 1;
     animation-timing-function: ease-out;
   }
-  7.3% {
-    transform: rotate(-5deg) scaleX(1);
+  22% {
+    transform: rotate(-3.7deg) scaleX(1);
     opacity: 1;
   }
-  15% {
-    transform: rotate(-5deg) scaleX(1);
+  28% {
+    transform: rotate(-3.7deg) scaleX(1);
     opacity: 0;
   }
-  16%,
+  29%,
   100% {
-    transform: rotate(-5deg) scaleX(0);
+    transform: rotate(-3.7deg) scaleX(0);
     opacity: 0;
   }
 }
 
-/*
- * The halves part along the cut's normal, so letters never look doubled,
- * then pop together. Both halves fill the same box, so they scale about
- * the same centre and stay lined up.
- */
+/* The halves part along the cut's normal, so letters never look doubled, and close as the pop ends. */
 @keyframes logo-top {
   0%,
-  94%,
+  42%,
   100% {
-    transform: translate(0, 0) scale(1);
+    transform: none;
   }
-  5% {
-    transform: translate(0, 0) scale(1);
+  16% {
+    transform: none;
     animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
   }
-  23%,
-  24%,
-  38%,
-  86% {
-    transform: translate(-0.006em, -0.05em) scale(1);
-  }
-  29% {
-    transform: translate(-0.006em, -0.05em) scale(1.14);
-  }
-  34% {
-    transform: translate(-0.006em, -0.05em) scale(0.97);
+  26%,
+  30% {
+    transform: translate(-0.003em, -0.05em);
   }
 }
 
 @keyframes logo-bottom {
   0%,
-  94%,
+  42%,
   100% {
-    transform: translate(0, 0) scale(1);
+    transform: none;
   }
-  5% {
-    transform: translate(0, 0) scale(1);
+  16% {
+    transform: none;
     animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
   }
-  23%,
-  24%,
-  38%,
-  86% {
-    transform: translate(0.006em, 0.05em) scale(1);
-  }
-  29% {
-    transform: translate(0.006em, 0.05em) scale(1.14);
-  }
-  34% {
-    transform: translate(0.006em, 0.05em) scale(0.97);
+  26%,
+  30% {
+    transform: translate(0.003em, 0.05em);
   }
 }
 
