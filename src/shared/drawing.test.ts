@@ -91,6 +91,14 @@ describe('shapes drawn by players', () => {
     expect(drawing.badPieces).toEqual([0]);
   });
 
+  it('accepts hand-drawn strips a little thinner than daily outlines, but not much', () => {
+    const bars = (width: number) =>
+      [20, 46, 72].map((y): Pt[] => [[20, y], [80, y], [80, y + width], [20, y + width]]);
+    // About 5.5 thick once fitted: under the outline limit of 6, over the drawing limit of 5.
+    expect(drawingFromLoops(bars(5.5)).problem).toBeNull();
+    expect(drawingFromLoops(bars(4.5)).problem).toBe('too-thin');
+  });
+
   it('flags no pieces when the drawing is fair', () => {
     expect(drawingFromLoops([loop(40, 50, 25, 22)]).badPieces).toEqual([]);
   });

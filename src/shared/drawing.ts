@@ -27,9 +27,17 @@ const CELL = 100 / GRID;
 const MIN_PIECE_SHARE = 0.06;
 /**
  * Drawings follow the outline limits, except that pieces may sit as close as
- * the player likes, and each piece needs only 6% of the area, however many.
+ * the player likes, each piece needs only 6% of the area, however many, and
+ * pieces may be a little thinner (5 rather than 6): hand-drawn strips that
+ * look substantial were refused.
  */
-const DRAWING_QUALITY: Quality = { ...OUTLINE_QUALITY, minGap: 0, minPieceShare: 0, minPieceShareEach: MIN_PIECE_SHARE };
+const DRAWING_QUALITY: Quality = {
+  ...OUTLINE_QUALITY,
+  minThickness: 5,
+  minGap: 0,
+  minPieceShare: 0,
+  minPieceShareEach: MIN_PIECE_SHARE,
+};
 
 export type DrawingProblem = 'too-small' | QualityProblem;
 
