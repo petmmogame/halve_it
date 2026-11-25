@@ -196,8 +196,10 @@ button:focus-visible {
 }
 
 /* ======================================================================
-   Logo: on a loop, the blade cuts the wordmark, it pops, the halves
-   part, then rejoin for the next cut. One 3.6s cycle drives every part.
+   Logo: the blade cuts the wordmark, it pops, and the halves drift
+   apart and stay apart; then they close up for the next cut. One 4.5s
+   cycle drives every part, started just after the halves close, so the
+   first thing seen is the whole wordmark being cut.
    ====================================================================== */
 
 .logo {
@@ -211,7 +213,7 @@ button:focus-visible {
 
 .logo-large {
   font-size: 48px;
-  animation: logo-pop 3.6s ease-in-out both infinite;
+  animation: logo-pop 4.5s ease-in-out -0.4s both infinite;
 }
 
 .logo-small {
@@ -221,7 +223,7 @@ button:focus-visible {
 .logo-half {
   grid-area: 1 / 1;
   white-space: nowrap;
-  animation: 3.6s ease-in-out both infinite;
+  animation: 4.5s ease-in-out -0.4s both infinite;
 }
 
 .logo-top {
@@ -247,7 +249,7 @@ button:focus-visible {
   box-shadow: 0 0 8px var(--blade);
   transform: rotate(-5deg) scaleX(0);
   transform-origin: left center;
-  animation: logo-blade 3.6s ease-out both infinite;
+  animation: logo-blade 4.5s ease-out -0.4s both infinite;
 }
 
 /* In the compact header the wordmark stays whole: a split reads as noise at that size. */
@@ -264,19 +266,19 @@ button:focus-visible {
 /* The blade crosses, then fades; it shrinks back only once it's invisible. */
 @keyframes logo-blade {
   0%,
-  6% {
+  12% {
     transform: rotate(-5deg) scaleX(0);
     opacity: 1;
   }
-  22% {
+  28% {
     transform: rotate(-5deg) scaleX(1);
     opacity: 1;
   }
-  32% {
+  40% {
     transform: rotate(-5deg) scaleX(1);
     opacity: 0;
   }
-  33%,
+  41%,
   100% {
     transform: rotate(-5deg) scaleX(0);
     opacity: 0;
@@ -286,43 +288,46 @@ button:focus-visible {
 /* As the blade finishes, the wordmark pops out and settles. */
 @keyframes logo-pop {
   0%,
-  20%,
-  42%,
+  27%,
+  47%,
   100% {
     transform: none;
   }
-  27% {
+  33% {
     transform: scale(1.14);
   }
-  35% {
+  41% {
     transform: scale(0.97);
   }
 }
 
-/* The halves part along the cut's normal, so letters never look doubled. */
+/*
+ * The halves part along the cut's normal, so letters never look doubled:
+ * slowly, as they always have, once the blade is through.
+ */
 @keyframes logo-top {
   0%,
-  21%,
-  90%,
+  48%,
   100% {
-    transform: none;
-  }
-  32%,
-  80% {
     transform: translate(-0.006em, -0.05em);
+  }
+  8%,
+  28% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
   }
 }
 
 @keyframes logo-bottom {
   0%,
-  21%,
-  90%,
+  48%,
   100% {
-    transform: none;
-  }
-  32%,
-  80% {
     transform: translate(0.006em, 0.05em);
+  }
+  8%,
+  28% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
   }
 }
 
