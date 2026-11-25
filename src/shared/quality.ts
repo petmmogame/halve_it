@@ -111,6 +111,24 @@ const distanceToSegment = (p: Pt, a: Pt, b: Pt): number => {
 export type QualityProblem = 'too-thin' | 'piece-too-small' | 'too-narrow' | 'too-close' | 'bad-hole';
 
 /**
+ * The rule one solid piece breaks on its own, or null: a crumb next to the
+ * other pieces, or too thin to cut. A crumb is also thin, so its size is
+ * named first: that is the helpful reason.
+ */
+export const pieceProblem = (
+  ring: Ring,
+  total: number,
+  pieces: number,
+  limits: Quality = QUALITY,
+): 'piece-too-small' | 'too-thin' | null => {
+  const area = ringArea(ring.pts);
+  const share = Math.max(limits.minPieceShare / pieces, limits.minPieceShareEach);
+  if (pieces > 1 && area / total < share) return 'piece-too-small';
+  if ((2 * area) / perimeter(ring.pts) < limits.minThickness) return 'too-thin';
+  return null;
+};
+
+/**
  * The first fairness rule a shape breaks, or null if it's fair: no slivers,
  * crumbs or paper-thin rims.
  */
@@ -121,11 +139,8 @@ export const qualityProblem = (shape: Shape, limits: Quality = QUALITY): Quality
   const solids = shape.rings.filter((r) => !r.hole);
   const holes = shape.rings.filter((r) => r.hole);
   for (const ring of solids) {
-    const area = ringArea(ring.pts);
-    // A crumb is also thin, so its size is named first: that is the helpful reason.
-    const share = Math.max(limits.minPieceShare / solids.length, limits.minPieceShareEach);
-    if (solids.length > 1 && area / total < share) return 'piece-too-small';
-    if ((2 * area) / perimeter(ring.pts) < limits.minThickness) return 'too-thin';
+    const problem = pieceProblem(ring, total, solids.length, limits);
+    if (problem) return problem;
   }
 
   const xs = shape.rings.flatMap((r) => r.pts.map((p) => p[0]));

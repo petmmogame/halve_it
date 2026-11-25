@@ -6,8 +6,8 @@ import { sound, startStretch } from '../lib/sound';
 type DrawBoardProps = {
   /** The outline drawn so far for this shape, where it was drawn, shown as paper on the mat. */
   outline: Ring[];
-  /** Outline pieces too small to keep, shown in red. */
-  smallPieces: number[];
+  /** Outline pieces too small or too thin to keep, shown in red. */
+  badPieces: number[];
   /** Called with each loop as drawn, once the finger lifts. */
   onDrawn: (loop: Pt[]) => void;
   label: string;
@@ -19,7 +19,7 @@ const MIN_STEP = 0.8;
 const polyline = (pts: readonly Pt[]): string => pts.map((p) => `${p[0]},${p[1]}`).join(' ');
 
 /** The cutting mat as a drawing surface: each loop dragged adds to the shape. */
-export const DrawBoard = ({ outline, smallPieces, onDrawn, label }: DrawBoardProps) => {
+export const DrawBoard = ({ outline, badPieces, onDrawn, label }: DrawBoardProps) => {
   const ids = useId().replace(/:/g, '');
   const svg = useRef<SVGSVGElement>(null);
   const [trail, setTrail] = useState<Pt[] | null>(null);
@@ -85,9 +85,9 @@ export const DrawBoard = ({ outline, smallPieces, onDrawn, label }: DrawBoardPro
           <path d={paper} className="paper-shadow" transform="translate(0.9 1.4)" />
           <path d={paper} className="paper paper-a" />
           <path d={paper} fill={`url(#${ids}-sheen)`} />
-          {smallPieces.map((i) => {
+          {badPieces.map((i) => {
             const ring = outline[i];
-            return ring && <path key={i} d={shapePath({ kind: 'drawn', rings: [ring] })} className="paper-too-small" />;
+            return ring && <path key={i} d={shapePath({ kind: 'drawn', rings: [ring] })} className="paper-bad" />;
           })}
         </>
       )}

@@ -69,13 +69,22 @@ describe('shapes drawn by players', () => {
     expect(drawingFromLoops([big, small]).problem).toBeNull();
     const drawing = drawingFromLoops([big, small, loop(68, 72, 25, 25)]);
     expect(drawing.problem).toBe('piece-too-small');
-    expect(drawing.smallPieces).toHaveLength(1);
-    const flagged = drawing.outline[drawing.smallPieces[0] ?? -1];
+    expect(drawing.badPieces).toHaveLength(1);
+    const flagged = drawing.outline[drawing.badPieces[0] ?? -1];
     expect(flagged?.pts.every(([x, y]) => x > 70 && y < 25)).toBe(true);
   });
 
+  it('points out a piece too thin to cut, next to a good one', () => {
+    // A chunky blob, and a sliver big enough not to be a crumb, but far too thin.
+    const drawing = drawingFromLoops([loop(35, 50, 20, 20), loop(80, 50, 1.5, 25)]);
+    expect(drawing.problem).toBe('too-thin');
+    expect(drawing.badPieces).toHaveLength(1);
+    const flagged = drawing.outline[drawing.badPieces[0] ?? -1];
+    expect(flagged?.pts.every(([x]) => x > 70)).toBe(true);
+  });
+
   it('flags no pieces when the drawing is fair', () => {
-    expect(drawingFromLoops([loop(40, 50, 25, 22)]).smallPieces).toEqual([]);
+    expect(drawingFromLoops([loop(40, 50, 25, 22)]).badPieces).toEqual([]);
   });
 
   it('gives the same shape every time for the same loops, so the server can check it again', () => {
