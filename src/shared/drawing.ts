@@ -150,7 +150,8 @@ export const drawingFromLoops = (loops: readonly (readonly Pt[])[]): Drawing => 
   const xs = all.map((p) => p[0]);
   const ys = all.map((p) => p[1]);
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-  if (span < MIN_SPAN) return { outline, shape: null, problem: 'too-small', badPieces: [] };
+  // Too small as a whole: every piece is part of the problem.
+  if (span < MIN_SPAN) return { outline, shape: null, problem: 'too-small', badPieces: outline.map((_, i) => i) };
 
   const shape: Shape = { kind: 'drawn', rings: fit(outline, 0) };
   const problem = qualityProblem(shape, DRAWING_QUALITY);

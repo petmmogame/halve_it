@@ -97,6 +97,12 @@ describe('shapes drawn by players', () => {
     expect(drawingFromLoops([]).problem).toBe('too-small');
   });
 
+  it('points out every piece of a drawing too small as a whole', () => {
+    const drawing = drawingFromLoops([loop(50, 50, 1, 5)]);
+    expect(drawing.problem).toBe('too-small');
+    expect(drawing.badPieces).toEqual([0]);
+  });
+
   it('calls a sliver too thin, but still shows its outline', () => {
     const drawing = drawingFromLoops([loop(50, 50, 40, 2)]);
     expect(drawing.problem).toBe('too-thin');

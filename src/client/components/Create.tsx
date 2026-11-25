@@ -18,7 +18,7 @@ import { Mini } from './Mini';
 
 /** What to tell the player for each rule a drawing can break. */
 const PROBLEMS: Record<DrawingProblem, string> = {
-  'too-small': 'Too small yet. Keep drawing to make it bigger.',
+  'too-small': 'Red means too small. Keep drawing to make it bigger.',
   'too-thin': 'Red means too thin to cut fairly. Make it chunkier, or undo it.',
   'piece-too-small': 'Red means too small. Make it bigger, or undo it.',
   'too-narrow': 'It is too long and narrow. Make it wider, or undo.',
