@@ -83,6 +83,14 @@ describe('shapes drawn by players', () => {
     expect(flagged?.pts.every(([x]) => x > 70)).toBe(true);
   });
 
+  it('points out the whole drawing when it is too thin as a whole, not by one piece', () => {
+    // A single wedge: no part of it is thinner than the limit, but in all it has too little area.
+    const wedge: Pt[] = [[22, 50], [24, 52], [28, 58], [33, 66], [31, 66], [26, 60], [23, 55]];
+    const drawing = drawingFromLoops([wedge]);
+    expect(drawing.problem).toBe('too-thin');
+    expect(drawing.badPieces).toEqual([0]);
+  });
+
   it('flags no pieces when the drawing is fair', () => {
     expect(drawingFromLoops([loop(40, 50, 25, 22)]).badPieces).toEqual([]);
   });

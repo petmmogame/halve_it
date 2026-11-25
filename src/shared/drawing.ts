@@ -138,6 +138,8 @@ const fillLoops = (loops: readonly (readonly Pt[])[]): Uint8Array => {
   return filled;
 };
 
+const everyPiece = (outline: Ring[]): number[] => outline.map((_, i) => i);
+
 /** The puzzle shape a player's loops make, and whether it's fair to play. */
 export const drawingFromLoops = (loops: readonly (readonly Pt[])[]): Drawing => {
   const outline: Ring[] = outerOutlines(fillLoops(loops), GRID)
@@ -150,8 +152,7 @@ export const drawingFromLoops = (loops: readonly (readonly Pt[])[]): Drawing => 
   const xs = all.map((p) => p[0]);
   const ys = all.map((p) => p[1]);
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-  // Too small as a whole: every piece is part of the problem.
-  if (span < MIN_SPAN) return { outline, shape: null, problem: 'too-small', badPieces: outline.map((_, i) => i) };
+  if (span < MIN_SPAN) return { outline, shape: null, problem: 'too-small', badPieces: everyPiece(outline) };
 
   const shape: Shape = { kind: 'drawn', rings: fit(outline, 0) };
   const problem = qualityProblem(shape, DRAWING_QUALITY);
@@ -161,5 +162,6 @@ export const drawingFromLoops = (loops: readonly (readonly Pt[])[]): Drawing => 
   const badPieces = shape.rings.flatMap((ring, i) =>
     pieceProblem(ring, total, shape.rings.length, DRAWING_QUALITY) ? [i] : [],
   );
-  return { outline, shape: null, problem, badPieces };
+  // No one piece to blame (too little area in all, or too long and narrow): the whole drawing is.
+  return { outline, shape: null, problem, badPieces: badPieces.length > 0 ? badPieces : everyPiece(outline) };
 };
