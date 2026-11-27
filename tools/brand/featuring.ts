@@ -611,9 +611,14 @@ const sceneShift = (scene: Scene, lt: number): number => {
   return 0;
 };
 
-export const drawFrame = (ctx: Ctx, seconds: number): void => {
+/**
+ * Draws the frame at `seconds` into the loop. The GIF passes `drift = false`
+ * to hold the glows still: GIF stores only the pixels that change, and the
+ * drifting glows would change every one of them in every frame.
+ */
+export const drawFrame = (ctx: Ctx, seconds: number, drift = true): void => {
   const t = ((seconds % DURATION) + DURATION) % DURATION;
-  drawBackdrop(ctx, t);
+  drawBackdrop(ctx, drift ? t : 0);
   for (const scene of SCENES) {
     const lt = t - scene.start;
     if (lt < 0 || lt > scene.length) continue;
