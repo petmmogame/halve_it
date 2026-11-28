@@ -44,6 +44,13 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
+      },
+      {
+        "label": "Halve It: set up badge flairs",
+        "description": "Creates the badge user flairs; upload the Halve It emoji first",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/flair-setup"
       }
     ]
   },

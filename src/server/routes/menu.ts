@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { MenuItemRequest, UiResponse } from '@devvit/web/shared';
 import { context, reddit, redis } from '@devvit/web/server';
+import { setUpBadgeFlairs } from '../core/flair';
 import { ensureDailyPost, today } from '../core/post';
 import { clearLadder, resetResult, seedLadder } from '../core/store';
 
@@ -31,6 +32,19 @@ menu.post('/post-create', async (c) => {
   } catch (error) {
     console.error(`Error creating post: ${error}`);
     return c.json<UiResponse>({ showToast: "Could not post today's puzzle" }, 400);
+  }
+});
+
+/** Creates the badge flairs, or updates them; the custom emoji must already be uploaded. */
+menu.post('/flair-setup', async (c) => {
+  const subredditName = context.subredditName;
+  if (!subredditName) return c.json<UiResponse>({ showToast: 'Open this from the subreddit menu' }, 200);
+  try {
+    const { created, updated } = await setUpBadgeFlairs(subredditName);
+    return c.json<UiResponse>({ showToast: `Badge flairs ready: ${created} created, ${updated} updated` }, 200);
+  } catch (error) {
+    console.error(`Error setting up badge flairs in r/${subredditName}: ${error}`);
+    return c.json<UiResponse>({ showToast: 'Could not set up badge flairs' }, 400);
   }
 });
 
