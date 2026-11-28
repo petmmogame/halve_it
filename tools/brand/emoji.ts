@@ -60,10 +60,24 @@ const trophy = (metal: Metal): string => {
   );
 };
 
+/** A shiny green apple cut exactly in half, the blade in the cut. */
+const perfectApple = (): string => {
+  const angle = -0.6;
+  const gap = 4;
+  const defs = `
+<linearGradient id="appleTop" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#d8ff8a"/><stop offset="0.45" stop-color="#7ddc3a"/><stop offset="1" stop-color="#2f9a2a"/></linearGradient>
+<linearGradient id="appleBottom" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#b8f060"/><stop offset="0.5" stop-color="#5cc232"/><stop offset="1" stop-color="#1d7424"/></linearGradient>
+<filter id="gloss" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>`;
+  // The highlight sits on the top half, so it moves with it as the halves part.
+  const lift = `translate(${Math.sin(angle) * gap} ${-Math.cos(angle) * gap})`;
+  const highlight = `<g transform="${lift}"><ellipse cx="44" cy="52" rx="9" ry="15" transform="rotate(30 44 52)" fill="#fff" opacity="0.7" filter="url(#gloss)"/><ellipse cx="41" cy="47" rx="3" ry="5" transform="rotate(30 41 47)" fill="#fff" opacity="0.9"/></g>`;
+  return emoji(cutOutline('object-red-apple', C, C + 2, 96, 0.1, angle, gap, 3, ['url(#appleTop)', 'url(#appleBottom)']) + highlight, defs);
+};
+
 const files: Record<string, string> = {
   'halve-it': splitH(),
   'halve-streak': emoji(cutOutline('object-fire', C, C + 2, 100, 0, -0.55, 4)),
-  'halve-perfect': emoji(cutOutline('object-red-apple', C, C + 2, 96, 0.1, -0.6, 4, 3)),
+  'halve-perfect': perfectApple(),
   'halve-gold': trophy(METALS.gold),
   'halve-silver': trophy(METALS.silver),
   'halve-bronze': trophy(METALS.bronze),

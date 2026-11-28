@@ -54,9 +54,17 @@ let clipCount = 0;
 /**
  * Any SVG content cut along the line through (x, y) at `angle`, the top half
  * sand-side and the bottom half moved apart by `gap` along the cut's normal.
+ * `fills` colours the top and bottom halves (sand and periwinkle by default).
  * `paint(fill)` draws the content in a fill colour.
  */
-export const cutApart = (paint: (fill: string) => string, x: number, y: number, angle: number, gap: number): string => {
+export const cutApart = (
+  paint: (fill: string) => string,
+  x: number,
+  y: number,
+  angle: number,
+  gap: number,
+  fills: readonly [string, string] = [SAND, PERI]
+): string => {
   const id = `cut${clipCount++}`;
   const ux = Math.cos(angle);
   const uy = Math.sin(angle);
@@ -76,8 +84,8 @@ export const cutApart = (paint: (fill: string) => string, x: number, y: number, 
 <clipPath id="${id}a"><polygon points="${side(-1)}"/></clipPath>
 <clipPath id="${id}b"><polygon points="${side(1)}"/></clipPath>
 <g filter="url(#shadow)">
-  <g transform="translate(${-nx * gap} ${-ny * gap})"><g clip-path="url(#${id}a)">${paint(SAND)}${paint('url(#sheen)')}</g></g>
-  <g transform="translate(${nx * gap} ${ny * gap})"><g clip-path="url(#${id}b)">${paint(PERI)}${paint('url(#sheen)')}</g></g>
+  <g transform="translate(${-nx * gap} ${-ny * gap})"><g clip-path="url(#${id}a)">${paint(fills[0])}${paint('url(#sheen)')}</g></g>
+  <g transform="translate(${nx * gap} ${ny * gap})"><g clip-path="url(#${id}b)">${paint(fills[1])}${paint('url(#sheen)')}</g></g>
 </g>`;
 };
 
@@ -86,7 +94,7 @@ export const ringsPath = (rings: Ring[]): string =>
 
 /**
  * A pool outline cut exactly in half at `angle`, with the game's own geometry,
- * and its halves parted, with the blade in the gap when `bladeWidth` is set.
+ * and its halves parted (in `fills`), with the blade in the gap when `bladeWidth` is set.
  */
 export const cutOutline = (
   id: string,
@@ -96,7 +104,8 @@ export const cutOutline = (
   tilt: number,
   angle: number,
   gap: number,
-  bladeWidth = 0
+  bladeWidth = 0,
+  fills: readonly [string, string] = [SAND, PERI]
 ): string => {
   // halvingCut works on the game's 100-unit board, where shapes span 68.
   const board = { kind: 'outline', rings: placeOutline(id, 50, 50, 68, tilt) };
@@ -105,7 +114,7 @@ export const cutOutline = (
   const at = (bx: number, by: number): [number, number] => [x + (bx - 50) * scale, y + (by - 50) * scale];
   const [px, py] = at((x1 + x2) / 2, (y1 + y2) / 2);
   const d = ringsPath(placeOutline(id, x, y, size, tilt));
-  const halves = cutApart((fill) => `<path d="${d}" fill="${fill}" fill-rule="evenodd"/>`, px, py, angle, gap);
+  const halves = cutApart((fill) => `<path d="${d}" fill="${fill}" fill-rule="evenodd"/>`, px, py, angle, gap, fills);
   if (bladeWidth <= 0) return halves;
   const reach = size * 0.62;
   const ux = Math.cos(angle) * reach;
