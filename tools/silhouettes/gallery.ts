@@ -6,7 +6,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { shapePath } from '../../src/shared/geometry';
-import { fit } from '../../src/shared/shapes';
+import { fit } from '../../src/shared/quality';
 import { ALIKE, type Outline, overlap, raster } from './outline';
 
 const [outPath = 'gallery.html', ...inputs] = process.argv.slice(2);

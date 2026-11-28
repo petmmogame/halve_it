@@ -1,5 +1,6 @@
-import { type Pt, type Ring, type Shape, leftShare, ringArea, shapeArea } from './geometry';
+import { type Pt, type Ring, type Shape, leftShare, ringArea } from './geometry';
 import { type Outline, outlinesForDay } from './outlines';
+import { OUTLINE_QUALITY, fit, isWellFormed } from './quality';
 import { type Rng, hashString, mulberry32, shuffled } from './random';
 import { CLASSIC_SILHOUETTES, SILHOUETTES } from './silhouettes';
 
@@ -332,36 +333,6 @@ const spiral = (rng: Rng): Ring[] => {
   return [{ pts: [...outer, ...inner.reverse()], hole: false }];
 };
 
-/** Rotates, then fits the shape into the middle of the 100x100 board. */
-export const fit = (rings: Ring[], rotation: number): Ring[] => {
-  const cos = Math.cos(rotation);
-  const sin = Math.sin(rotation);
-  const turned = rings.map((r) => ({
-    hole: r.hole,
-    pts: r.pts.map((p): Pt => [p[0] * cos - p[1] * sin, p[0] * sin + p[1] * cos]),
-  }));
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const r of turned) {
-    for (const p of r.pts) {
-      minX = Math.min(minX, p[0]);
-      maxX = Math.max(maxX, p[0]);
-      minY = Math.min(minY, p[1]);
-      maxY = Math.max(maxY, p[1]);
-    }
-  }
-  const scale = 68 / Math.max(maxX - minX, maxY - minY);
-  const cx = (minX + maxX) / 2;
-  const cy = (minY + maxY) / 2;
-  const round = (n: number): number => Math.round(n * 100) / 100;
-  return turned.map((r) => ({
-    hole: r.hole,
-    pts: r.pts.map((p): Pt => [round(50 + (p[0] - cx) * scale), round(50 + (p[1] - cy) * scale)]),
-  }));
-};
-
 const KINDS = [
   'polygon',
   'ortho',
@@ -529,116 +500,6 @@ const EARLY_SLOTS = 2;
 const CANDIDATES = 8;
 /** Give up looking for acceptable shapes after this many tries in one slot. */
 const MAX_ATTEMPTS = 60;
-
-/** Quality limits, in board units (the board is 100×100, shapes span 68). */
-const QUALITY = {
-  /** Each solid piece must be at least this thick: 2·area ÷ perimeter, about a strip's width. */
-  minThickness: 8,
-  /**
-   * Every separate piece must hold at least this share of the total area,
-   * divided by the number of pieces: 20% each for two, about 13% for three.
-   */
-  minPieceShare: 0.4,
-  /** The shape's bounding box must not be narrower than this fraction of its length. */
-  minAspect: 0.45,
-  /** Total area must be at least this much of the board, so nothing reads as a crumb. */
-  minArea: 900,
-  /** A hole must keep at least this much material between it and the outer edge. */
-  minRim: 6,
-  /** Separate pieces, and separate holes, must stay at least this far apart. */
-  minGap: 4,
-};
-
-type Quality = typeof QUALITY;
-
-/**
- * Looser limits for real-world outlines (countries, objects). A coastline or a
- * guitar neck is never the unfair sliver the default limits guard against.
- */
-export const OUTLINE_QUALITY: Quality = { ...QUALITY, minThickness: 6, minAspect: 0.4 };
-
-const inside = (p: Pt, ring: readonly Pt[]): boolean => {
-  let hit = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i];
-    const b = ring[j];
-    if (!a || !b) continue;
-    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
-  }
-  return hit;
-};
-
-/** Smallest distance from any point of one outline to the edges of another. */
-const gapBetween = (from: readonly Pt[], to: readonly Pt[]): number => {
-  let best = Infinity;
-  for (const p of from) {
-    for (let i = 0; i < to.length; i++) {
-      const a = to[i];
-      const b = to[(i + 1) % to.length];
-      if (a && b) best = Math.min(best, distanceToSegment(p, a, b));
-    }
-  }
-  return best;
-};
-
-/** True when two outlines neither overlap nor come closer than `gap`. */
-const apart = (a: readonly Pt[], b: readonly Pt[], gap: number): boolean =>
-  !a.some((p) => inside(p, b)) &&
-  !b.some((p) => inside(p, a)) &&
-  Math.min(gapBetween(a, b), gapBetween(b, a)) >= gap;
-
-const perimeter = (pts: readonly Pt[]): number =>
-  pts.reduce((sum, p, i) => {
-    const q = pts[(i + 1) % pts.length] ?? p;
-    return sum + Math.hypot(q[0] - p[0], q[1] - p[1]);
-  }, 0);
-
-const distanceToSegment = (p: Pt, a: Pt, b: Pt): number => {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
-};
-
-/** Rejects shapes that would look absurd or be unfair: slivers, crumbs, paper-thin rims. */
-export const isWellFormed = (shape: Shape, limits: Quality = QUALITY): boolean => {
-  const total = shapeArea(shape);
-  if (total < limits.minArea) return false;
-
-  const solids = shape.rings.filter((r) => !r.hole);
-  const holes = shape.rings.filter((r) => r.hole);
-  for (const ring of solids) {
-    const area = ringArea(ring.pts);
-    if ((2 * area) / perimeter(ring.pts) < limits.minThickness) return false;
-    if (solids.length > 1 && area / total < limits.minPieceShare / solids.length) return false;
-  }
-
-  const xs = shape.rings.flatMap((r) => r.pts.map((p) => p[0]));
-  const ys = shape.rings.flatMap((r) => r.pts.map((p) => p[1]));
-  const w = Math.max(...xs) - Math.min(...xs);
-  const h = Math.max(...ys) - Math.min(...ys);
-  if (Math.min(w, h) / Math.max(w, h) < limits.minAspect) return false;
-
-  // Separate pieces must not overlap or nearly touch.
-  for (let i = 0; i < solids.length; i++) {
-    for (let j = i + 1; j < solids.length; j++) {
-      const a = solids[i];
-      const b = solids[j];
-      if (a && b && !apart(a.pts, b.pts, limits.minGap)) return false;
-    }
-  }
-
-  for (const [i, hole] of holes.entries()) {
-    // A hole must sit wholly inside one piece, with a sturdy rim all round.
-    const host = solids.find((solid) => hole.pts.every((p) => inside(p, solid.pts)));
-    if (!host || gapBetween(hole.pts, host.pts) < limits.minRim) return false;
-    // Holes must not overlap or nearly touch each other.
-    for (const other of holes.slice(i + 1)) {
-      if (!apart(hole.pts, other.pts, limits.minRim)) return false;
-    }
-  }
-  return true;
-};
 
 /** Puzzles up to this date were already played with the original generator. */
 const LAST_LEGACY_DATE = '2026-11-17';

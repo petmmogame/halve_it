@@ -4,7 +4,8 @@ import { type Cut, type Shape, leftShare, shapeArea } from './geometry';
 import { createHash } from 'node:crypto';
 import { SHAPES_PER_DAY } from './api';
 import { OUTLINES, RETURN_AFTER_DAYS, shapeLabel } from './outlines';
-import { OUTLINE_QUALITY, difficultyForDate, isWellFormed, shapesForDate } from './shapes';
+import { OUTLINE_QUALITY, isWellFormed } from './quality';
+import { difficultyForDate, shapesForDate } from './shapes';
 
 const DAYS = 400;
 const dates = Array.from({ length: DAYS }, (_, d) => addDays(FIRST_DATE, d + 1));

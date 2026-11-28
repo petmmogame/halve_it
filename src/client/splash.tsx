@@ -9,7 +9,7 @@ import { Logo } from './components/Logo';
 import { Results } from './components/Results';
 import { getJson } from './lib/api';
 import { readPostPreview } from './lib/postPreview';
-import { reportProblem } from './lib/report';
+import { reportChallenge, reportProblem } from './lib/report';
 import { applyPalette } from './lib/theme';
 import { listenForButtonTaps } from './lib/sound';
 import { readView, saveView } from './lib/viewCache';
@@ -45,6 +45,7 @@ const Splash = () => {
   }, [date]);
 
   const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
+  const create = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'create');
 
   // Once played, the post shows the result card itself, buttons and all.
   if (init?.result && init.results) {
@@ -57,6 +58,7 @@ const Splash = () => {
         init={init}
         shapes={init.shapes}
         data={init.results}
+        onCreate={create}
       />
     );
   }
@@ -65,6 +67,8 @@ const Splash = () => {
   const first = init?.shapes[0] ?? preview?.shape;
   if (!date || !first) return <main className="screen" aria-busy="true" />;
   const number = puzzleNumber(date);
+  // Set on a challenge a player made, from the post itself before the server answers.
+  const creator = init?.challenge?.creator ?? preview?.creator ?? null;
   // A round left part-way resumes where it stopped.
   const cutSoFar = init?.progress.length ?? 0;
   const startLabel =
@@ -79,7 +83,15 @@ const Splash = () => {
       <header className="masthead">
         <Logo />
         <p className="tagline">
-          Can you cut this <mark>perfectly in half?</mark>
+          {creator ? (
+            <>
+              Can you halve <mark>u/{creator}&rsquo;s shapes?</mark>
+            </>
+          ) : (
+            <>
+              Can you cut this <mark>perfectly in half?</mark>
+            </>
+          )}
         </p>
       </header>
 
@@ -88,22 +100,30 @@ const Splash = () => {
       <footer className="actions">
         <ul className="chips" aria-label="Today">
           <li className="chip-meta">
-            #{number} · {prettyDate(date)}
+            {creator ? <>Challenge by u/{creator}</> : <>#{number} · {prettyDate(date)}</>}
           </li>
           {init && init.players > 0 && (
-            <li className="chip-meta">{init.players.toLocaleString()} played today</li>
+            <li className="chip-meta">
+              {init.players.toLocaleString()} played{creator ? '' : ' today'}
+            </li>
           )}
-          {init && init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
+          {!creator && init && init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
         </ul>
-        <button className="cta" onClick={open}>
+        <button className="cta glow-sweep" onClick={open}>
           {startLabel}
           <svg viewBox="0 0 24 24" aria-hidden="true" className="cta-icon">
             <path d="M5 12h13M13 6l6 6-6 6" />
           </svg>
         </button>
-        <button className="link-btn" onClick={() => reportProblem(number)}>
-          Report a problem
-        </button>
+        {creator ? (
+          <button className="link-btn" onClick={() => void reportChallenge()}>
+            Report this challenge
+          </button>
+        ) : (
+          <button className="link-btn" onClick={() => reportProblem(number)}>
+            Report a problem
+          </button>
+        )}
       </footer>
     </main>
   );

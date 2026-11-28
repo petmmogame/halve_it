@@ -1,4 +1,4 @@
-import type { Cut, Shape } from './geometry';
+import type { Cut, Pt, Shape } from './geometry';
 
 export const SHAPES_PER_DAY = 5;
 
@@ -71,15 +71,23 @@ export type InitResponse = {
   players: number;
   /** The full result card, included once the player has played, so one request is enough. */
   results: ResultsResponse | null;
+  /** Set when this post is a challenge a player made, rather than the daily puzzle. */
+  challenge: ChallengeInfo | null;
 };
 
+export type ChallengeInfo = { creator: string };
+
+/** How a puzzle is named: "Halve It #7", or the challenge's creator. */
+export const puzzleTitle = (init: Pick<InitResponse, 'number' | 'challenge'>): string =>
+  init.challenge ? `Halve It challenge by ${init.challenge.creator}` : `Halve It #${init.number}`;
+
 /** The score comment a player can post, posted from their account into the results thread. */
-export const scoreComment = (number: number, result: DayResult): string => {
+export const scoreComment = (title: string, result: DayResult): string => {
   const squares = result.shares.map((s) => GRADE_EMOJI[gradeOf(errorOf(s))]).join('');
   const splits = result.shares
     .map((s) => `${formatPct(Math.max(s, 100 - s))}/${formatPct(Math.min(s, 100 - s))}`)
     .join(' · ');
-  return `Halve It #${number}: off by ${formatPct(result.total)}% in total
+  return `${title}: off by ${formatPct(result.total)}% in total
 
 ${squares}
 
@@ -96,11 +104,30 @@ export type ResultsResponse = {
   average: number | null;
   streak: number;
   top: LeaderRow[];
-  /** Share of other players this result beat, 0..100; null until someone else plays. */
-  sharperThan: number | null;
   /** Whether the player joined the subreddit from the game. */
   joined: boolean;
+  /** The player's flairs, sent with the card so the flair sheet opens already filled in; null when logged out. */
+  flairs: BadgesResponse | null;
+  /** Whether the player has earned a flair they haven't looked at yet. */
+  newFlair: boolean;
 };
+
+/** Badges a player can earn and wear as their user flair in the subreddit, in the order they're shown. */
+export const BADGES = ['player', 'streak', 'perfect', 'gold', 'silver', 'bronze', 'challenger', 'creator'] as const;
+export type Badge = (typeof BADGES)[number];
+
+export const isBadge = (value: unknown): value is Badge => BADGES.some((badge) => badge === value);
+
+/** A badge the player has earned, with the words it shows, e.g. "7 Day Streak". */
+export type EarnedBadge = { badge: Badge; text: string };
+
+export type BadgesResponse = {
+  earned: EarnedBadge[];
+  /** The badge the player last chose to wear here, if any. */
+  wearing: Badge | null;
+};
+
+export type WearRequest = { badge: Badge };
 
 /** Whether a rank is on the podium: first, second or third. */
 export const onPodium = (rank: number | null): boolean => rank !== null && rank >= 1 && rank <= 3;
@@ -122,3 +149,10 @@ export type CutResponse = { cut: Cut };
 export type SubmitRequest = { cuts: Cut[] };
 
 export type ApiError = { status: 'error'; message: string };
+
+/** A player's five drawn shapes, each the loops drawn for it on the board. */
+export type ChallengeRequest = { shapes: Pt[][][] };
+export type ChallengeResponse = { url: string };
+
+/** Reporting a challenge; it is taken down once enough players have reported it. */
+export type ReportResponse = { removed: boolean };

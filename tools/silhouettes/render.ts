@@ -6,7 +6,7 @@
 import { chromium } from 'playwright-core';
 import type { Ring } from '../../src/shared/geometry';
 import { keepPieces, toRings } from './outline';
-import { silhouettePieces } from './trace';
+import { outerOutlines } from '../../src/shared/trace';
 
 const RENDER_SIZE = 384;
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -38,7 +38,11 @@ export const openTracer = async (): Promise<Tracer> => {
   };
 
   return {
-    trace: async (svg) => toRings(keepPieces(silhouettePieces(await alphaOf(svg), RENDER_SIZE))),
+    // Any pixel that is not see-through counts as part of the silhouette.
+    trace: async (svg) => {
+      const filled = (await alphaOf(svg)).map((a) => (a >= 40 ? 1 : 0));
+      return toRings(keepPieces(outerOutlines(filled, RENDER_SIZE).map((loop) => [loop])));
+    },
     close: () => browser.close(),
   };
 };

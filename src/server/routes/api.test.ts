@@ -1,6 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type CutResponse, type InitResponse, type ResultsResponse, SHAPES_PER_DAY } from '../../shared/api';
-import { type Cut, type Shape, halvingCut, roundedShape } from '../../shared/geometry';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type BadgesResponse,
+  type ChallengeResponse,
+  type CutResponse,
+  type InitResponse,
+  type ReportResponse,
+  type ResultsResponse,
+  SHAPES_PER_DAY,
+} from '../../shared/api';
+import { type Cut, type Pt, type Shape, halvingCut, roundedShape } from '../../shared/geometry';
 import { shapesForDate } from '../../shared/shapes';
 
 const DATE = '2026-11-20';
@@ -46,6 +54,19 @@ const fake = vi.hoisted(() => {
       strings.set(key, value);
       return 'OK';
     },
+    del: async (...names: string[]) => {
+      for (const name of names) {
+        hashes.delete(name);
+        sorted.delete(name);
+        strings.delete(name);
+      }
+    },
+    hLen: async (key: string) => hash(key).size,
+    hIncrBy: async (key: string, field: string, by: number) => {
+      const next = Number(hash(key).get(field) ?? 0) + by;
+      hash(key).set(field, String(next));
+      return next;
+    },
     incrBy: async (key: string, by: number) => {
       const next = Number(strings.get(key) ?? 0) + by;
       strings.set(key, String(next));
@@ -54,23 +75,63 @@ const fake = vi.hoisted(() => {
   };
   /** Post data merged onto posts, in order: [post id, data]. */
   const merged: [string, unknown][] = [];
+  /** Options passed to submitCustomPost, and posts removed, in order. */
+  const submitted: Record<string, unknown>[] = [];
+  const removed: string[] = [];
+  /** User flair set by the app, in order: [username, text]. */
+  const flairs: [string, string][] = [];
+  /** The request context; tests switch player or post by changing it. */
+  const context: {
+    userId: string;
+    username?: string | undefined;
+    postId: string;
+    postData: Record<string, unknown>;
+    subredditName: string;
+  } = {
+    userId: 't2_player',
+    postId: 't3_post',
+    postData: { date: '2026-11-20' },
+    subredditName: 'halve_it_dev',
+  };
   const clear = () => {
     merged.length = 0;
+    submitted.length = 0;
+    removed.length = 0;
+    flairs.length = 0;
+    Object.assign(context, { userId: 't2_player', username: undefined, postId: 't3_post', postData: { date: '2026-11-20' } });
     hashes.clear();
     sorted.clear();
     strings.clear();
   };
-  return { redis, clear, strings, merged };
+  return { redis, clear, strings, merged, submitted, removed, flairs, context };
 });
 
 vi.mock('@devvit/web/server', () => ({
   redis: fake.redis,
-  context: { userId: 't2_player', postId: 't3_post', postData: { date: '2026-11-20' } },
+  context: fake.context,
   reddit: {
     getCurrentUsername: async () => 'player',
+    submitCustomPost: async (options: Record<string, unknown>) => {
+      fake.submitted.push(options);
+      return { id: 't3_challenge', url: 'https://www.reddit.com/r/halve_it_dev/comments/challenge/' };
+    },
+    // The badge templates "set up badge flairs" makes, one per emoji.
+    getUserFlairTemplates: async () =>
+      ['it', 'streak', 'perfect', 'gold', 'silver', 'bronze', 'challenge', 'create'].map((emoji) => ({
+        id: `template-${emoji}`,
+        text: `:halve-${emoji}: badge`,
+      })),
+    setUserFlair: async (options: { username: string; text: string }) => {
+      fake.flairs.push([options.username, options.text]);
+    },
+    // Real accounts are named p<number>; anything else (test players) doesn't exist.
+    getUserByUsername: async (name: string) => (/^p\d+$/.test(name) ? { id: `t2_${name}` } : undefined),
     getPostById: async (id: string) => ({
       mergePostData: async (postData: unknown) => {
         fake.merged.push([id, postData]);
+      },
+      remove: async () => {
+        fake.removed.push(id);
       },
     }),
   },
@@ -78,6 +139,7 @@ vi.mock('@devvit/web/server', () => ({
 
 const { api } = await import('./api');
 const { attachPreview } = await import('../core/post');
+const { creditPodium } = await import('../core/flair');
 
 const post = (path: string, body: unknown) =>
   api.request(path, {
@@ -208,5 +270,227 @@ describe('the post preview', () => {
     const first = shapesForDate(DATE)[0];
     if (!first) throw new Error(`No shapes on ${DATE}`);
     expect(fake.merged).toEqual([['t3_post', { date: DATE, firstShape: JSON.stringify(roundedShape(first)) }]]);
+  });
+});
+
+describe('player challenges', () => {
+  beforeEach(() => fake.clear());
+
+  /** A loop as a finger would trace it round an ellipse. */
+  const loop = (rx: number, ry: number): Pt[] =>
+    Array.from({ length: 90 }, (_, i): Pt => {
+      const t = (i / 90) * Math.PI * 2;
+      return [50 + Math.cos(t) * rx, 50 + Math.sin(t) * ry];
+    });
+  // Each shape is a list of loops; most here are one loop, one is two overlapping.
+  const drawings = [[loop(30, 20)], [loop(25, 25), loop(18, 30)], [loop(32, 16)], [loop(20, 28)], [loop(28, 22)]];
+
+  const onChallenge = () => {
+    Object.assign(fake.context, { postId: 't3_challenge', postData: { date: '2026-11-24', kind: 'challenge' } });
+  };
+  const asPlayer = (n: number) => Object.assign(fake.context, { userId: `t2_p${n}`, username: `p${n}` });
+
+  it('posts five fair drawings as a challenge from the player', async () => {
+    const res = await post('/challenge', { shapes: drawings });
+    const body: ChallengeResponse = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.url).toContain('/comments/challenge');
+    const sent = fake.submitted[0];
+    expect(sent?.runAs).toBe('USER');
+    expect(sent?.title).toBe('Halve It challenge by u/player');
+    expect(sent?.userGeneratedContent).toEqual({ text: 'Halve It challenge by u/player' });
+    const saved = JSON.parse(fake.strings.get('challenge:t3_challenge') ?? '{}');
+    expect(saved.creator).toBe('player');
+    expect(saved.shapes).toHaveLength(5);
+  });
+
+  it('refuses a drawing too thin to cut fairly, naming the shape', async () => {
+    const sliver: Pt[] = Array.from({ length: 90 }, (_, i): Pt => {
+      const t = (i / 90) * Math.PI * 2;
+      return [50 + Math.cos(t) * 40, 50 + Math.sin(t) * 2];
+    });
+    const res = await post('/challenge', { shapes: [drawings[0], [sliver], ...drawings.slice(2)] });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe('Shape 2 is too thin in places to cut fairly. Redraw it.');
+    expect(fake.submitted).toHaveLength(0);
+  });
+
+  it('says when a drawing could not be read, rather than calling it too small', async () => {
+    const line: Pt[] = [[10, 10], [90, 90]];
+    const res = await post('/challenge', { shapes: [drawings[0], drawings[1], [loop(32, 16), line], ...drawings.slice(3)] });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe('Shape 3 couldn’t be read. Redraw it.');
+    expect(fake.submitted).toHaveLength(0);
+  });
+
+  it('earns the creator badge by posting a challenge', async () => {
+    expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
+    const badges: BadgesResponse = await (await api.request('/badges')).json();
+    expect(badges.earned).toEqual([{ badge: 'creator', text: 'The creator' }]);
+  });
+
+  it('lets each player post one challenge a day', async () => {
+    expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
+    const again = await post('/challenge', { shapes: drawings });
+
+    expect(again.status).toBe(429);
+    expect(fake.submitted).toHaveLength(1);
+  });
+
+  it('plays a challenge on its own leaderboard, without touching the streak', async () => {
+    await post('/challenge', { shapes: drawings });
+    onChallenge();
+    const init: InitResponse = await (await api.request('/init')).json();
+    expect(init.challenge).toEqual({ creator: 'player' });
+
+    for (const [i, shape] of init.shapes.entries()) {
+      expect((await post('/cut', { index: i, cut: halvingCut(shape, 0.5 + i, 48) })).status).toBe(200);
+    }
+    const results: ResultsResponse = await (await post('/submit', {})).json();
+
+    expect(results.rank).toBe(1);
+    expect(results.result.total).toBeCloseTo(10, 0);
+    expect(await fake.redis.zCard('day:2026-11-20:board')).toBe(0);
+    expect(await fake.redis.hGet('user:t2_player', 'streak')).toBeUndefined();
+  });
+
+  it('says a challenge has ended once its shapes have expired', async () => {
+    onChallenge();
+    const res = await api.request('/init');
+    expect(res.status).toBe(410);
+    expect((await res.json()).message).toContain('ended');
+  });
+
+  it('removes a challenge on its fourth report, counting each player once', async () => {
+    onChallenge();
+    for (const n of [1, 2, 3, 3]) {
+      asPlayer(n);
+      const report: ReportResponse = await (await post('/report', {})).json();
+      expect(report.removed).toBe(false);
+    }
+    asPlayer(4);
+    const fourth: ReportResponse = await (await post('/report', {})).json();
+
+    expect(fourth.removed).toBe(true);
+    expect(fake.removed).toEqual(['t3_challenge']);
+  });
+
+  it('only takes reports on player challenges', async () => {
+    expect((await post('/report', {})).status).toBe(400);
+  });
+});
+
+describe('badges', () => {
+  beforeEach(() => {
+    fake.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const asPlayer = (n: number) => Object.assign(fake.context, { userId: `t2_p${n}`, username: `p${n}` });
+  const badges = async (): Promise<BadgesResponse> => (await api.request('/badges')).json();
+
+  /** Plays the daily puzzle of `date` on that day, cutting every shape to leave `target` percent. */
+  const playDay = async (date: string, target: number) => {
+    vi.setSystemTime(new Date(`${date}T12:00:00Z`));
+    Object.assign(fake.context, { postData: { date } });
+    const init: InitResponse = await (await api.request('/init')).json();
+    for (const [i, shape] of init.shapes.entries()) {
+      expect((await post('/cut', { index: i, cut: halvingCut(shape, 0.4 + i, target) })).status).toBe(200);
+    }
+    expect((await post('/submit', {})).status).toBe(200);
+  };
+
+  it('earns the player badge by finishing a puzzle, and perfect cutter for a 0.0 cut', async () => {
+    asPlayer(1);
+    expect((await badges()).earned).toEqual([]);
+
+    await playDay('2026-11-20', 50);
+
+    expect((await badges()).earned).toEqual([
+      { badge: 'player', text: 'Halve It player' },
+      { badge: 'perfect', text: 'Perfect cutter' },
+    ]);
+  });
+
+  it('wears an earned badge as flair, led by its emoji, and refuses badges not earned', async () => {
+    asPlayer(1);
+    await playDay('2026-11-20', 45);
+
+    const worn = await post('/flair', { badge: 'player' });
+    expect(worn.status).toBe(200);
+    expect(fake.flairs).toEqual([['p1', ':halve-it: Halve It player']]);
+    expect((await badges()).wearing).toBe('player');
+
+    expect((await post('/flair', { badge: 'gold' })).status).toBe(403);
+    expect((await post('/flair', { badge: 'developer' })).status).toBe(400);
+    expect(fake.flairs).toHaveLength(1);
+  });
+
+  it('flags a new flair on the result card until the player opens their flairs', async () => {
+    asPlayer(1);
+    await playDay('2026-11-20', 45);
+    const card = async (): Promise<boolean> => {
+      const init: InitResponse = await (await api.request('/init')).json();
+      return init.results?.newFlair ?? false;
+    };
+    expect(await card()).toBe(true);
+    // The card carries the flairs themselves, so the sheet opens without waiting for them.
+    const init: InitResponse = await (await api.request('/init')).json();
+    expect(init.results?.flairs).toEqual({ earned: [{ badge: 'player', text: 'Halve It player' }], wearing: null });
+
+    await api.request('/badges');
+    expect(await card()).toBe(false);
+
+    await post('/challenged', {});
+    expect(await card()).toBe(true);
+  });
+
+  it('earns the challenger badge from copying a challenge link', async () => {
+    asPlayer(1);
+    expect((await post('/challenged', {})).status).toBe(200);
+    expect((await badges()).earned).toEqual([{ badge: 'challenger', text: 'New challenger' }]);
+  });
+
+  it('keeps a worn streak counting each day, and falls back to the player badge when it breaks', async () => {
+    asPlayer(1);
+    await playDay('2026-11-20', 45);
+    await playDay('2026-11-21', 45);
+    expect((await post('/flair', { badge: 'streak' })).status).toBe(200);
+    expect(fake.flairs.at(-1)).toEqual(['p1', ':halve-streak: 2 Day Streak']);
+
+    await playDay('2026-11-22', 45);
+    expect(fake.flairs.at(-1)).toEqual(['p1', ':halve-streak: 3 Day Streak']);
+
+    await playDay('2026-11-24', 45);
+    expect(fake.flairs.at(-1)).toEqual(['p1', ':halve-it: Halve It player']);
+    expect((await badges()).wearing).toBe('player');
+  });
+
+  it("credits yesterday's final top three once, ties sharing a place and test players skipped", async () => {
+    const board = 'day:2026-11-19:board';
+    await fake.redis.zAdd(
+      board,
+      { member: 'p1', score: 20 },
+      { member: 'p2', score: 20 },
+      { member: 'p3', score: 30 },
+      { member: 'test-player-1', score: 35 },
+      { member: 'p4', score: 40 }
+    );
+    // p1 already has a win and wears the winner badge, so its count goes up on their flair.
+    await fake.redis.hSet('user:t2_p1', { wins: '1', wearing: 'gold', played: '1' });
+
+    await creditPodium('halve_it_dev', '2026-11-19', '2026-11-20');
+    await creditPodium('halve_it_dev', '2026-11-19', '2026-11-20');
+
+    expect(await fake.redis.hGet('user:t2_p1', 'wins')).toBe('2');
+    expect(await fake.redis.hGet('user:t2_p2', 'wins')).toBe('1');
+    expect(await fake.redis.hGet('user:t2_p3', 'bronze')).toBe('1');
+    expect(await fake.redis.hGet('user:t2_p3', 'silver')).toBeUndefined();
+    expect(await fake.redis.hGet('user:t2_p4', 'bronze')).toBeUndefined();
+    expect(fake.flairs).toEqual([['p1', ':halve-gold: 2 Times Winner']]);
   });
 });

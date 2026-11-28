@@ -1,8 +1,16 @@
 import { context, reddit, redis } from '@devvit/web/server';
 import { isT3 } from '@devvit/web/shared';
 import { FIRST_DATE, isDateString, prettyDate, puzzleNumber, utcDate } from '../../shared/api';
-import { roundedShape } from '../../shared/geometry';
-import { RETENTION_SECONDS, getPuzzle } from './store';
+import { type Shape, roundedShape } from '../../shared/geometry';
+import {
+  RETENTION_SECONDS,
+  type Scope,
+  challengeScope,
+  dailyScope,
+  forgetChallenge,
+  getPuzzle,
+  saveChallenge,
+} from './store';
 
 export const today = (): string => {
   const date = utcDate(Date.now());
@@ -13,6 +21,20 @@ export const today = (): string => {
 export const postDate = (): string => {
   const date = context.postData?.date;
   return isDateString(date) ? date : today();
+};
+
+/** The puzzle a post holds: the daily puzzle for a date, or a player's challenge. */
+export type PostPuzzle =
+  | { kind: 'daily'; date: string; scope: Scope }
+  | { kind: 'challenge'; postId: string; scope: Scope };
+
+export const postPuzzle = (): PostPuzzle => {
+  const { postData, postId } = context;
+  if (postData?.kind === 'challenge' && postId) {
+    return { kind: 'challenge', postId, scope: challengeScope(postId) };
+  }
+  const date = postDate();
+  return { kind: 'daily', date, scope: dailyScope(date) };
 };
 
 const postKeys = {
@@ -94,8 +116,31 @@ export const attachPreview = async (postId: string, date: string): Promise<void>
   await post.mergePostData({ date, firstShape: JSON.stringify(roundedShape(first)) });
 };
 
+/**
+ * Posts a player's challenge from their account, only ever after they tap
+ * "Post game". The title is fixed, so there's no player text to moderate.
+ */
+export const postChallenge = async (creator: string, shapes: Shape[], date: string): Promise<string> => {
+  const [first] = shapes;
+  if (!first) throw new Error(`A challenge by ${creator} has no shapes`);
+  const title = `Halve It challenge by u/${creator}`;
+  const post = await reddit.submitCustomPost({
+    title,
+    runAs: 'USER',
+    // Lets Reddit's safety tools see what was posted on the player's behalf.
+    userGeneratedContent: { text: title },
+    postData: { date, kind: 'challenge', creator, firstShape: JSON.stringify(roundedShape(first)) },
+    textFallback: {
+      text: `${creator} drew five shapes for Halve It. Cut each one exactly in half. Open this post on new Reddit or the app to play.`,
+    },
+  });
+  await saveChallenge(post.id, { creator, createdDate: date, shapes });
+  return post.url;
+};
+
 /** Forgets everything stored about a deleted post. */
 export const forgetPost = async (postId: string): Promise<void> => {
+  await forgetChallenge(postId);
   const date = await redis.get(postKeys.date(postId));
   if (date && (await redis.get(postKeys.forDate(date))) === postId) {
     await redis.del(postKeys.forDate(date));

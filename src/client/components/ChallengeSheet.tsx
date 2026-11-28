@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react';
 import { context } from '@devvit/web/client';
 import { formatPct } from '../../shared/api';
+import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 
 type ChallengeSheetProps = {
-  number: number;
+  /** The puzzle's name, as in "Halve It #7". */
+  title: string;
   total: number;
+  /** Logged-in players earn the challenger badge by copying the link. */
+  loggedIn: boolean;
   onClose: () => void;
 };
 
@@ -28,9 +32,9 @@ const copy = async (text: string, field: HTMLInputElement | null): Promise<boole
 };
 
 /** Shows the post link with a copy button, for the player to send to a friend themselves. */
-export const ChallengeSheet = ({ number, total, onClose }: ChallengeSheetProps) => {
+export const ChallengeSheet = ({ title, total, loggedIn, onClose }: ChallengeSheetProps) => {
   const link = postLink();
-  const message = `I was off by ${formatPct(total)}% on Halve It #${number}. Can you cut closer? ${link}`;
+  const message = `I was off by ${formatPct(total)}% on ${title}. Can you cut closer? ${link}`;
   const field = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState<'link' | 'message' | null>(null);
   const [failed, setFailed] = useState(false);
@@ -39,7 +43,12 @@ export const ChallengeSheet = ({ number, total, onClose }: ChallengeSheetProps) 
     const ok = await copy(what === 'link' ? link : message, field.current);
     setCopied(ok ? what : null);
     setFailed(!ok);
-    if (ok) journey.interaction(`challenge_${what}_copied`);
+    if (!ok) return;
+    journey.interaction(`challenge_${what}_copied`);
+    if (loggedIn) {
+      // The badge is a bonus: copying has already worked, so a failure here only gets logged.
+      getJson('/api/challenged', {}).catch((error: unknown) => console.error('Could not record the challenger badge', error));
+    }
   };
 
   return (

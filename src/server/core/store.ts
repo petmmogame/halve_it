@@ -2,12 +2,15 @@ import { redis } from '@devvit/web/server';
 import {
   FIRST_DATE,
   addDays,
+  type Badge,
   type DayResult,
+  errorOf,
+  isBadge,
   type LeaderRow,
   type ResultsResponse,
   SHAPES_PER_DAY,
 } from '../../shared/api';
-import { type Cut, type Shape, isCut } from '../../shared/geometry';
+import { type Cut, type Shape, isCut, isShape } from '../../shared/geometry';
 import { shapesForDate } from '../../shared/shapes';
 
 /**
@@ -16,15 +19,32 @@ import { shapesForDate } from '../../shared/shapes';
  */
 export const RETENTION_SECONDS = 60 * 60 * 24 * 30;
 
+/**
+ * Where a puzzle's results live: \`day:<date>\` for the daily puzzle,
+ * \`challenge:<postId>\` for one a player made. Every result, cut and
+ * leaderboard key starts with it.
+ */
+export type Scope = string;
+export const dailyScope = (date: string): Scope => `day:${date}`;
+export const challengeScope = (postId: string): Scope => `challenge:${postId}`;
+
 const keys = {
-  results: (date: string) => `day:${date}:results`,
-  board: (date: string) => `day:${date}:board`,
-  sum: (date: string) => `day:${date}:sum`,
+  results: (scope: Scope) => `${scope}:results`,
+  board: (scope: Scope) => `${scope}:board`,
+  sum: (scope: Scope) => `${scope}:sum`,
+  /** Each player's one cut on shape \`index\`, saved as it is made: userId → JSON cut. */
+  shapeCuts: (scope: Scope, index: number) => `${scope}:shape:${index}`,
   user: (userId: string) => `user:${userId}`,
   /** The day's five shapes as JSON. Not player data, so kept without expiry. */
   puzzle: (date: string) => `puzzle:${date}`,
-  /** Each player's one cut on shape `index`, saved as it is made: userId → JSON cut. */
-  shapeCuts: (date: string, index: number) => `day:${date}:shape:${index}`,
+  /** A player-made challenge: its creator and five shapes. Player data, so it expires. */
+  challenge: (postId: string) => `challenge:${postId}`,
+  /** Who has reported a challenge: userId → '1'. */
+  flags: (postId: string) => `challenge:${postId}:flags`,
+  /** Players who posted a challenge on a date (userId → '1'), so each may post one a day. */
+  created: (date: string) => `created:${date}`,
+  /** Set once a finished day's podium has been credited, so it is never credited twice. */
+  podium: (date: string) => `podium:${date}`,
 };
 
 const shapeIndexes = Array.from({ length: SHAPES_PER_DAY }, (_, i) => i);
@@ -34,11 +54,11 @@ const legacyDayKeys = (date: string): string[] => [
   ...Array.from({ length: 5 }, (_, i) => `day:${date}:cuts:${i}`),
 ];
 
-const dayKeys = (date: string): string[] => [
-  keys.results(date),
-  keys.board(date),
-  keys.sum(date),
-  ...shapeIndexes.map((i) => keys.shapeCuts(date, i)),
+const scopeKeys = (scope: Scope): string[] => [
+  keys.results(scope),
+  keys.board(scope),
+  keys.sum(scope),
+  ...shapeIndexes.map((i) => keys.shapeCuts(scope, i)),
 ];
 
 const keep = async (...names: string[]): Promise<void> => {
@@ -69,8 +89,8 @@ export const getPuzzle = async (date: string): Promise<Shape[]> => {
   return parsePuzzle(stored, date);
 };
 
-export const getResult = async (date: string, userId: string): Promise<DayResult | null> => {
-  const raw = await redis.hGet(keys.results(date), userId);
+export const getResult = async (scope: Scope, userId: string): Promise<DayResult | null> => {
+  const raw = await redis.hGet(keys.results(scope), userId);
   if (!raw) return null;
   try {
     const parsed: DayResult = JSON.parse(raw);
@@ -90,9 +110,9 @@ const parseCut = (raw: string | null | undefined): Cut | null => {
   }
 };
 
-/** The cuts a player has made today, in order, stopping at the first shape not yet cut. */
-export const getProgress = async (date: string, userId: string): Promise<Cut[]> => {
-  const stored = await Promise.all(shapeIndexes.map((i) => redis.hGet(keys.shapeCuts(date, i), userId)));
+/** The cuts a player has made on a puzzle, in order, stopping at the first shape not yet cut. */
+export const getProgress = async (scope: Scope, userId: string): Promise<Cut[]> => {
+  const stored = await Promise.all(shapeIndexes.map((i) => redis.hGet(keys.shapeCuts(scope, i), userId)));
   const progress: Cut[] = [];
   for (const raw of stored) {
     const cut = parseCut(raw);
@@ -106,23 +126,23 @@ export const getProgress = async (date: string, userId: string): Promise<Cut[]> 
  * Saves a player's cut on one shape. hSetNX makes the first cut the only one
  * that counts, so reloading can't buy a second try; returns the cut that stands.
  */
-export const saveCut = async (date: string, userId: string, index: number, cut: Cut): Promise<Cut> => {
-  const key = keys.shapeCuts(date, index);
+export const saveCut = async (scope: Scope, userId: string, index: number, cut: Cut): Promise<Cut> => {
+  const key = keys.shapeCuts(scope, index);
   const fresh = await redis.hSetNX(key, userId, JSON.stringify(cut));
   await keep(key);
   if (fresh) return cut;
   const stored = parseCut(await redis.hGet(key, userId));
-  if (!stored) throw new Error(`Unreadable saved cut for ${userId} on ${date} shape ${index}`);
+  if (!stored) throw new Error(`Unreadable saved cut for ${userId} on ${scope} shape ${index}`);
   return stored;
 };
 
-export const markShared = async (date: string, userId: string, result: DayResult): Promise<void> => {
-  await redis.hSet(keys.results(date), { [userId]: JSON.stringify({ ...result, shared: true }) });
+export const markShared = async (scope: Scope, userId: string, result: DayResult): Promise<void> => {
+  await redis.hSet(keys.results(scope), { [userId]: JSON.stringify({ ...result, shared: true }) });
 };
 
-export const playerCount = (date: string): Promise<number> => redis.zCard(keys.board(date));
+export const playerCount = (scope: Scope): Promise<number> => redis.zCard(keys.board(scope));
 
-/** Current streak as of `currentDate`; a streak survives until a full day is missed. */
+/** Current streak as of \`currentDate\`; a streak survives until a full day is missed. */
 export const getStreak = async (userId: string, currentDate: string): Promise<number> => {
   const [last, streak] = await redis.hMGet(keys.user(userId), ['last', 'streak']);
   if (!last || !streak) return 0;
@@ -138,45 +158,46 @@ const bumpStreak = async (userId: string, date: string): Promise<void> => {
   await redis.hSet(keys.user(userId), { last: date, streak: String(next) });
 };
 
+/**
+ * Records a finished round. \`streakDate\` is the day it counts towards, for
+ * today's daily puzzle only; past days and players' challenges never touch the streak.
+ */
 export const saveResult = async (
-  date: string,
+  scope: Scope,
   userId: string,
   username: string,
   result: DayResult,
-  live: boolean
+  streakDate: string | null
 ): Promise<void> => {
   // hSetNX makes the first submission the only one that counts.
-  const fresh = await redis.hSetNX(keys.results(date), userId, JSON.stringify(result));
+  const fresh = await redis.hSetNX(keys.results(scope), userId, JSON.stringify(result));
   if (!fresh) return;
 
-  await redis.zAdd(keys.board(date), { member: username, score: Math.round(result.total * 10) });
-  await redis.incrBy(keys.sum(date), Math.round(result.total * 10));
-  if (live) await bumpStreak(userId, date);
-  // Playing refreshes the 30-day clock on the player's streak and on the day.
-  await keep(...dayKeys(date), keys.user(userId));
+  await redis.zAdd(keys.board(scope), { member: username, score: Math.round(result.total * 10) });
+  await redis.incrBy(keys.sum(scope), Math.round(result.total * 10));
+  if (streakDate) await bumpStreak(userId, streakDate);
+  const perfect = result.shares.some((share) => errorOf(share) === 0);
+  await redis.hSet(keys.user(userId), { played: '1', ...(perfect ? { perfect: '1' } : {}) });
+  // Playing refreshes the 30-day clock on the player's streak and on the puzzle's results.
+  await keep(...scopeKeys(scope), keys.user(userId));
 };
 
 export const buildResults = async (
-  date: string,
+  scope: Scope,
   result: DayResult,
   user: { id: string; name: string } | null,
   currentDate: string
-): Promise<ResultsResponse> => {
-  const board = keys.board(date);
+): Promise<Omit<ResultsResponse, 'flairs' | 'newFlair'>> => {
+  const board = keys.board(scope);
   const [players, sum, rank, leaders, streak, prefs] = await Promise.all([
     redis.zCard(board),
-    redis.get(keys.sum(date)),
+    redis.get(keys.sum(scope)),
     user ? redis.zRank(board, user.name) : Promise.resolve(undefined),
     redis.zRange(board, 0, 9, { by: 'rank' }),
     user ? getStreak(user.id, currentDate) : Promise.resolve(0),
     user ? redis.hMGet(keys.user(user.id), ['joined']) : Promise.resolve([]),
   ]);
   const top: LeaderRow[] = leaders.map((row) => ({ name: row.member, total: row.score / 10 }));
-
-  // Everyone ranked below the player cut less cleanly. Worked out from the rank
-  // alone, so this stays one cheap lookup however many people play.
-  const others = players - 1;
-  const worse = rank === undefined ? 0 : players - rank - 1;
   return {
     result,
     rank: rank === undefined ? null : rank + 1,
@@ -184,7 +205,6 @@ export const buildResults = async (
     average: players > 0 && sum ? Math.round(Number(sum) / players) / 10 : null,
     streak,
     top,
-    sharperThan: rank !== undefined && others > 0 ? Math.round((worse / others) * 100) : null,
     joined: prefs[0] === '1',
   };
 };
@@ -194,6 +214,155 @@ export const markJoined = async (userId: string): Promise<void> => {
   await keep(keys.user(userId));
 };
 
+/* ---------------------------------------------------------------- */
+/* Badges                                                            */
+/* ---------------------------------------------------------------- */
+
+/** What a player has done towards badges, from their record (which expires like the rest). */
+export type BadgeRecord = {
+  played: boolean;
+  perfect: boolean;
+  challenged: boolean;
+  created: boolean;
+  /** Days they finished first. */
+  wins: number;
+  silver: boolean;
+  bronze: boolean;
+  wearing: Badge | null;
+  /** Earned badges the player has already seen in the flair sheet. */
+  seen: Badge[];
+};
+
+export const getBadgeRecord = async (userId: string): Promise<BadgeRecord> => {
+  const [played, perfect, challenged, created, wins, silver, bronze, wearing, seen] = await redis.hMGet(keys.user(userId), [
+    'played',
+    'perfect',
+    'challenged',
+    'created',
+    'wins',
+    'silver',
+    'bronze',
+    'wearing',
+    'seen',
+  ]);
+  return {
+    played: played === '1',
+    perfect: perfect === '1',
+    challenged: challenged === '1',
+    created: created === '1',
+    wins: Number(wins) || 0,
+    silver: silver === '1',
+    bronze: bronze === '1',
+    wearing: isBadge(wearing) ? wearing : null,
+    seen: (seen ?? '').split(',').filter(isBadge),
+  };
+};
+
+/** Remembers the badges a player has seen, so only ones earned later count as new. */
+export const markBadgesSeen = async (userId: string, badges: Badge[]): Promise<void> => {
+  await redis.hSet(keys.user(userId), { seen: badges.join(',') });
+  await keep(keys.user(userId));
+};
+
+/** Records that a player challenged a friend, or posted a challenge of their own. */
+export const markBadgeDeed = async (userId: string, deed: 'challenged' | 'created'): Promise<void> => {
+  await redis.hSet(keys.user(userId), { [deed]: '1' });
+  await keep(keys.user(userId));
+};
+
+export const setWearing = async (userId: string, badge: Badge): Promise<void> => {
+  await redis.hSet(keys.user(userId), { wearing: badge });
+  await keep(keys.user(userId));
+};
+
+export type Place = 1 | 2 | 3;
+export type PodiumPlace = { name: string; place: Place };
+
+const asPlace = (n: number): Place | null => (n === 1 || n === 2 || n === 3 ? n : null);
+
+/**
+ * A finished day's top three, with players on the same score sharing a place,
+ * or null if that day has already been credited. Claiming it first means a
+ * repeated or overlapping daily job can never credit a win twice.
+ */
+export const claimPodium = async (date: string): Promise<PodiumPlace[] | null> => {
+  const key = keys.podium(date);
+  if (!(await redis.set(key, '1', { nx: true }))) return null;
+  await redis.expire(key, 60 * 60 * 24 * 3);
+  const rows = await redis.zRange(keys.board(dailyScope(date)), 0, 9, { by: 'rank' });
+  return rows.flatMap((row) => {
+    const place = asPlace(1 + rows.filter((other) => other.score < row.score).length);
+    return place ? [{ name: row.member, place }] : [];
+  });
+};
+
+/** Credits a podium place to a player: a win for first, the medal for second or third. */
+export const recordPlace = async (userId: string, place: Place): Promise<void> => {
+  if (place === 1) await redis.hIncrBy(keys.user(userId), 'wins', 1);
+  else await redis.hSet(keys.user(userId), { [place === 2 ? 'silver' : 'bronze']: '1' });
+  await keep(keys.user(userId));
+};
+
+/* ---------------------------------------------------------------- */
+/* Player-made challenges                                            */
+/* ---------------------------------------------------------------- */
+
+export type Challenge = { creator: string; createdDate: string; shapes: Shape[] };
+
+/** Stores a challenge. It ends 30 days after it was posted: playing it doesn't extend that. */
+export const saveChallenge = async (postId: string, challenge: Challenge): Promise<void> => {
+  await redis.set(keys.challenge(postId), JSON.stringify(challenge));
+  await keep(keys.challenge(postId));
+};
+
+/** A challenge, or null once it has ended (expired) or never existed. */
+export const getChallenge = async (postId: string): Promise<Challenge | null> => {
+  const raw = await redis.get(keys.challenge(postId));
+  if (!raw) return null;
+  try {
+    const parsed: { creator?: unknown; createdDate?: unknown; shapes?: unknown } = JSON.parse(raw);
+    const { creator, createdDate, shapes } = parsed;
+    if (typeof creator !== 'string' || typeof createdDate !== 'string' || !Array.isArray(shapes)) return null;
+    if (!shapes.every(isShape)) return null;
+    return { creator, createdDate, shapes };
+  } catch (error) {
+    console.error(`Unreadable challenge ${postId}`, error);
+    return null;
+  }
+};
+
+/**
+ * Claims a player's one challenge for the day. Returns false if they already
+ * posted one; the claim only lasts two days, as nothing else needs it.
+ */
+export const claimDailyChallenge = async (userId: string, date: string): Promise<boolean> => {
+  const key = keys.created(date);
+  const claimed = await redis.hSetNX(key, userId, '1');
+  await redis.expire(key, 60 * 60 * 48);
+  return claimed === 1;
+};
+
+/** Gives the day's claim back, when posting the challenge failed. */
+export const releaseDailyChallenge = async (userId: string, date: string): Promise<void> => {
+  await redis.hDel(keys.created(date), [userId]);
+};
+
+/** Records a report on a challenge, once per player, and returns how many players have reported it. */
+export const flagChallenge = async (postId: string, userId: string): Promise<number> => {
+  await redis.hSetNX(keys.flags(postId), userId, '1');
+  await keep(keys.flags(postId));
+  return redis.hLen(keys.flags(postId));
+};
+
+/** Forgets everything stored about a challenge, when its post is deleted. */
+export const forgetChallenge = async (postId: string): Promise<void> => {
+  await redis.del(keys.challenge(postId), keys.flags(postId), ...scopeKeys(challengeScope(postId)));
+};
+
+/* ---------------------------------------------------------------- */
+/* Retention and testing aids                                        */
+/* ---------------------------------------------------------------- */
+
 /** Days back the daily sweep looks: one more than the retention period. */
 const SWEEP_DAYS = 31;
 
@@ -201,25 +370,28 @@ const SWEEP_DAYS = 31;
  * Daily sweep: makes sure every recently stored day, and every player who
  * played on it, is on the 30-day clock. Catches data written before expiry
  * was in place. Anything older has already expired, so the sweep stays the
- * same size however long the game runs.
+ * same size however long the game runs. Challenge keys get their expiry when
+ * written, so they need no sweep.
  */
 export const applyRetention = async (today: string): Promise<void> => {
   const from = addDays(today, -SWEEP_DAYS);
   for (let date = from < FIRST_DATE ? FIRST_DATE : from; date <= today; date = addDays(date, 1)) {
-    const players = await redis.hKeys(keys.results(date));
-    await keep(...dayKeys(date), ...legacyDayKeys(date), ...players.map((id) => keys.user(id)));
+    const scope = dailyScope(date);
+    const players = await redis.hKeys(keys.results(scope));
+    await keep(...scopeKeys(scope), ...legacyDayKeys(date), ...players.map((id) => keys.user(id)));
   }
 };
 
 /** Testing aid: forgets a player's cuts and result for a date so they can play it again. */
 export const resetResult = async (date: string, userId: string, username: string): Promise<boolean> => {
-  const cleared = await Promise.all(shapeIndexes.map((i) => redis.hDel(keys.shapeCuts(date, i), [userId])));
-  const result = await getResult(date, userId);
+  const scope = dailyScope(date);
+  const cleared = await Promise.all(shapeIndexes.map((i) => redis.hDel(keys.shapeCuts(scope, i), [userId])));
+  const result = await getResult(scope, userId);
   if (!result) return cleared.some((n) => n > 0);
 
-  await redis.hDel(keys.results(date), [userId]);
-  await redis.zRem(keys.board(date), [username]);
-  await redis.incrBy(keys.sum(date), -Math.round(result.total * 10));
+  await redis.hDel(keys.results(scope), [userId]);
+  await redis.zRem(keys.board(scope), [username]);
+  await redis.incrBy(keys.sum(scope), -Math.round(result.total * 10));
 
   // Undo the streak step this result earned, so replaying doesn't inflate it.
   const [last, streak] = await redis.hMGet(keys.user(userId), ['last', 'streak']);
@@ -254,26 +426,28 @@ const fakeLadder = (count: number): { member: string; score: number }[] => {
 
 /** Testing aid: adds made-up players to a day's leaderboard. */
 export const seedLadder = async (date: string, count: number): Promise<number> => {
+  const scope = dailyScope(date);
   const rows = fakeLadder(count);
-  for (let i = 0; i < rows.length; i += 500) await redis.zAdd(keys.board(date), ...rows.slice(i, i + 500));
-  await redis.incrBy(keys.sum(date), rows.reduce((sum, row) => sum + row.score, 0));
-  await keep(...dayKeys(date));
+  for (let i = 0; i < rows.length; i += 500) await redis.zAdd(keys.board(scope), ...rows.slice(i, i + 500));
+  await redis.incrBy(keys.sum(scope), rows.reduce((sum, row) => sum + row.score, 0));
+  await keep(...scopeKeys(scope));
   return rows.length;
 };
 
 /** Testing aid: removes the made-up players again, leaving real results alone. */
 export const clearLadder = async (date: string, count: number): Promise<number> => {
+  const board = keys.board(dailyScope(date));
   const rows = fakeLadder(count);
   let removed = 0;
   let total = 0;
   for (let i = 0; i < rows.length; i += 500) {
     const batch = rows.slice(i, i + 500);
-    const scores = await Promise.all(batch.map((row) => redis.zScore(keys.board(date), row.member)));
+    const scores = await Promise.all(batch.map((row) => redis.zScore(board, row.member)));
     const present = batch.filter((_, j) => scores[j] !== undefined);
     if (present.length === 0) continue;
-    removed += await redis.zRem(keys.board(date), present.map((row) => row.member));
+    removed += await redis.zRem(board, present.map((row) => row.member));
     total += present.reduce((sum, row) => sum + row.score, 0);
   }
-  if (total) await redis.incrBy(keys.sum(date), -total);
+  if (total) await redis.incrBy(keys.sum(dailyScope(date)), -total);
   return removed;
 };

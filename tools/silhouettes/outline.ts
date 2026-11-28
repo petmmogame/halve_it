@@ -3,7 +3,8 @@
  * outlines: choose fair pieces, simplify, scale to the unit box and check.
  */
 import { type Pt, type Ring, ringArea } from '../../src/shared/geometry';
-import { OUTLINE_QUALITY, fit, isWellFormed } from '../../src/shared/shapes';
+import { simplifyRing } from '../../src/shared/drawing';
+import { OUTLINE_QUALITY, fit, isWellFormed } from '../../src/shared/quality';
 
 export type Outline = { id: string; label: string; category: string; rings: Ring[] };
 export type Rejection = { id: string; label: string; reason: string };
@@ -50,47 +51,6 @@ export const keepPieces = (pieces: Piece[]): Piece[] => {
     kept = kept.slice(0, -1);
   }
   return kept;
-};
-
-const distanceToSegment = (p: Pt, a: Pt, b: Pt): number => {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
-};
-
-/** Ramer–Douglas–Peucker on an open run of points. */
-const simplifyRun = (pts: Pt[], tolerance: number): Pt[] => {
-  if (pts.length < 3) return pts;
-  const first = pts[0] as Pt;
-  const last = pts[pts.length - 1] as Pt;
-  let worst = 0;
-  let at = 0;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const d = distanceToSegment(pts[i] as Pt, first, last);
-    if (d > worst) {
-      worst = d;
-      at = i;
-    }
-  }
-  if (worst <= tolerance) return [first, last];
-  return [...simplifyRun(pts.slice(0, at + 1), tolerance).slice(0, -1), ...simplifyRun(pts.slice(at), tolerance)];
-};
-
-/** Simplifies a closed ring, split at its two farthest-apart points so both halves keep their shape. */
-const simplifyRing = (pts: Pt[], tolerance: number): Pt[] => {
-  let far = 0;
-  let best = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const d = Math.hypot((pts[i] as Pt)[0] - (pts[0] as Pt)[0], (pts[i] as Pt)[1] - (pts[0] as Pt)[1]);
-    if (d > best) {
-      best = d;
-      far = i;
-    }
-  }
-  const one = simplifyRun(pts.slice(0, far + 1), tolerance);
-  const two = simplifyRun([...pts.slice(far), pts[0] as Pt], tolerance);
-  return [...one.slice(0, -1), ...two.slice(0, -1)];
 };
 
 /** Scales to the unit box (-1..1 on the longer side) and simplifies each ring to at most MAX_POINTS. */

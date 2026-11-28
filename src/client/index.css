@@ -23,7 +23,6 @@
   --act-top: #62d8ff;
   --act-mid: #3d9bff;
   --act-bottom: #3a5ff0;
-  --act-glow: rgb(60 150 255 / 0.7);
   --reward-a: #e34bff;
   --reward-b: #7b5cff;
   --reward-glow: rgb(200 80 255 / 0.55);
@@ -197,7 +196,9 @@ button:focus-visible {
 }
 
 /* ======================================================================
-   Logo: the wordmark is cut in two and the halves drift apart
+   Logo, on a 4s loop: the wordmark pops out; while it's big the blade
+   crosses and the halves part; then it pops back and the halves close as
+   it does, and it rests whole until the next cut.
    ====================================================================== */
 
 .logo {
@@ -209,8 +210,10 @@ button:focus-visible {
   letter-spacing: -0.03em;
 }
 
+/* Each animation is named in full: the minifier turns a shorthand with no name into `none`. */
 .logo-large {
   font-size: 48px;
+  animation: logo-pop 4s ease-in-out both infinite;
 }
 
 .logo-small {
@@ -220,33 +223,38 @@ button:focus-visible {
 .logo-half {
   grid-area: 1 / 1;
   white-space: nowrap;
-  animation: 0.9s var(--ease-out) 0.25s both;
 }
 
+/* The cut runs from 64% of the height at the left edge (-5%) to 40% at the right (105%). */
 .logo-top {
   color: var(--paper-a);
   clip-path: polygon(-5% -10%, 105% -10%, 105% 40%, -5% 64%);
-  animation-name: logo-top;
+  animation: logo-top 4s ease-in-out both infinite;
 }
 
 .logo-bottom {
   color: var(--paper-b);
   clip-path: polygon(-5% 64%, 105% 40%, 105% 110%, -5% 110%);
-  animation-name: logo-bottom;
+  animation: logo-bottom 4s ease-in-out both infinite;
 }
 
+/*
+ * The blade lies exactly on the cut: it starts where the cut line meets
+ * x = -6% (64.2% down), and the wordmark is 3.37em by 1em, so the cut
+ * climbs at atan(0.24 / (1.1 * 3.37)) = 3.7 degrees.
+ */
 .logo-blade {
   position: absolute;
   left: -6%;
   right: -6%;
-  top: 52%;
+  top: calc(64.2% - 1px);
   height: 2px;
   border-radius: 2px;
   background: var(--blade);
   box-shadow: 0 0 8px var(--blade);
-  transform: rotate(-5deg) scaleX(0);
+  transform: rotate(-3.7deg) scaleX(0);
   transform-origin: left center;
-  animation: logo-blade 0.7s ease-out 0.05s both;
+  animation: logo-blade 4s linear both infinite;
 }
 
 /* In the compact header the wordmark stays whole: a split reads as noise at that size. */
@@ -260,27 +268,75 @@ button:focus-visible {
   animation: none;
 }
 
-/* The halves part along the cut's normal, so letters never look doubled. */
+/* Out, held while the cut happens, back with a small settle, then rest. */
+@keyframes logo-pop {
+  0%,
+  46%,
+  100% {
+    transform: none;
+  }
+  12%,
+  30% {
+    transform: scale(1.14);
+  }
+  40% {
+    transform: scale(0.97);
+  }
+}
+
+/* The blade crosses once the wordmark is out, then fades; it shrinks back only once it's invisible. */
+@keyframes logo-blade {
+  0%,
+  10% {
+    transform: rotate(-3.7deg) scaleX(0);
+    opacity: 1;
+    animation-timing-function: ease-out;
+  }
+  22% {
+    transform: rotate(-3.7deg) scaleX(1);
+    opacity: 1;
+  }
+  28% {
+    transform: rotate(-3.7deg) scaleX(1);
+    opacity: 0;
+  }
+  29%,
+  100% {
+    transform: rotate(-3.7deg) scaleX(0);
+    opacity: 0;
+  }
+}
+
+/* The halves part along the cut's normal, so letters never look doubled, and close as the pop ends. */
 @keyframes logo-top {
-  to {
-    transform: translate(-0.006em, -0.05em);
+  0%,
+  42%,
+  100% {
+    transform: none;
+  }
+  16% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
+  }
+  26%,
+  30% {
+    transform: translate(-0.003em, -0.05em);
   }
 }
 
 @keyframes logo-bottom {
-  to {
-    transform: translate(0.006em, 0.05em);
-  }
-}
-
-@keyframes logo-blade {
-  45% {
-    transform: rotate(-5deg) scaleX(1);
-    opacity: 1;
-  }
+  0%,
+  42%,
   100% {
-    transform: rotate(-5deg) scaleX(1);
-    opacity: 0;
+    transform: none;
+  }
+  16% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
+  }
+  26%,
+  30% {
+    transform: translate(0.003em, 0.05em);
   }
 }
 
@@ -573,7 +629,7 @@ button:focus-visible {
     filter 0.12s;
 }
 
-/* The main action: a cyan-to-blue gradient with a gloss band and its own glow. */
+/* The main action: a cyan-to-blue gradient with a gloss band. */
 .cta {
   background:
     linear-gradient(180deg, rgb(255 255 255 / 0.32) 0%, rgb(255 255 255 / 0.06) 48%, transparent 52%),
@@ -582,8 +638,7 @@ button:focus-visible {
   text-shadow: 0 1px 2px rgb(10 20 90 / 0.45);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.55),
-    inset 0 -2px 0 rgb(20 30 130 / 0.35),
-    0 10px 26px -8px var(--act-glow);
+    inset 0 -2px 0 rgb(20 30 130 / 0.35);
 }
 
 /* Secondary actions: glass. */
@@ -606,9 +661,7 @@ button:focus-visible {
 .cta:active,
 .paper-btn:active {
   transform: translateY(2px) scale(0.99);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.3),
-    0 4px 12px -6px var(--act-glow);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
 }
 
 .cta:disabled,
@@ -683,10 +736,27 @@ button:focus-visible {
   text-shadow: 0 2px 10px rgb(0 0 0 / 0.45);
 }
 
-/* The dare picks up today's paper colour. */
+/* The dare is warm gold, a size up, with a shine drifting across it. */
 .tagline mark {
-  background: none;
-  color: var(--paper-a);
+  font-size: 1.15em;
+  color: transparent;
+  background: linear-gradient(100deg, #f1c97f 38%, #fffaf0 50%, #f1c97f 62%) 100% 0 / 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  /* The tagline's text shadow would show through the clipped text, so shade it from behind instead. */
+  text-shadow: none;
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.45));
+  animation: text-shine 3.6s ease-in-out 1s infinite;
+}
+
+@keyframes text-shine {
+  0% {
+    background-position: 100% 0;
+  }
+  50%,
+  100% {
+    background-position: 0 0;
+  }
 }
 
 .actions {
@@ -1137,10 +1207,44 @@ button:focus-visible {
   line-height: 1;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+}
+
+/* The gradient sits on each part, so the shaking score keeps it when it moves. */
+.total-label,
+.total-score {
   background: linear-gradient(180deg, #fff 10%, var(--paper-b) 95%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* The score gives a quick shake, rests for two seconds, and shakes again. */
+.total-score {
+  display: inline-block;
+  animation: score-shake 2.6s ease-in-out 0.9s infinite;
+}
+
+@keyframes score-shake {
+  0%,
+  24%,
+  100% {
+    transform: none;
+  }
+  4% {
+    transform: translateX(-3px) rotate(-4deg);
+  }
+  8% {
+    transform: translateX(3px) rotate(4deg);
+  }
+  12% {
+    transform: translateX(-3px) rotate(-3deg);
+  }
+  16% {
+    transform: translateX(2px) rotate(2deg);
+  }
+  20% {
+    transform: translateX(-1px) rotate(-1deg);
+  }
 }
 
 .total-label {
@@ -1151,10 +1255,6 @@ button:focus-visible {
 
 .total-unit {
   font-size: 30px;
-}
-
-.verdict-line {
-  font-weight: 700;
 }
 
 .recap-static {
@@ -1191,11 +1291,6 @@ button:focus-visible {
   font-size: 22px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-}
-
-.stats small.of {
-  display: block;
-  margin-top: -2px;
 }
 
 .stats small {
@@ -1251,6 +1346,29 @@ button:focus-visible {
   font-weight: 800;
 }
 
+/* As the card appears, first, second and third pop out in turn and settle back. */
+.podium li.medal {
+  animation: medal-pop 0.45s var(--ease-pop) both;
+}
+
+.podium li.medal:nth-child(1) {
+  animation-delay: 0.45s;
+}
+
+.podium li.medal:nth-child(2) {
+  animation-delay: 0.65s;
+}
+
+.podium li.medal:nth-child(3) {
+  animation-delay: 0.85s;
+}
+
+@keyframes medal-pop {
+  50% {
+    transform: scale(1.07);
+  }
+}
+
 .podium li.medal:not(.me) {
   background: linear-gradient(90deg, color-mix(in srgb, var(--metal) 16%, transparent), rgb(150 170 255 / 0.05) 70%);
 }
@@ -1287,6 +1405,32 @@ button:focus-visible {
 
 .podium li.me .place {
   color: #fff;
+}
+
+/* A soft light sweeps across your own row, rests, and sweeps again. */
+.podium li.me {
+  position: relative;
+  overflow: hidden;
+}
+
+.podium li.me::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 210 255 / 0.38), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
+  animation: me-sweep 3.4s ease-in-out 1.2s infinite;
+}
+
+@keyframes me-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  38%,
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .place {
@@ -1335,12 +1479,41 @@ button:focus-visible {
   padding: 8px 14px;
   border-radius: 11px;
   background: linear-gradient(180deg, var(--reward-a), var(--reward-b));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.4),
-    0 6px 16px -6px var(--reward-glow);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4);
   color: #fff;
   font-size: 13px;
   font-weight: 800;
+  position: relative;
+  overflow: hidden;
+}
+
+/*
+ * A slow glow drifts across the Join pill and the Start cutting button,
+ * rests, and drifts again, to draw the eye to them.
+ */
+.join strong::after,
+.glow-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 230 255 / 0.45), transparent);
+  transform: translateX(-100%);
+  pointer-events: none;
+  animation: glow-sweep 3.6s ease-in-out 1.5s infinite;
+}
+
+.glow-sweep {
+  overflow: hidden;
+}
+
+@keyframes glow-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .join:active {
@@ -1461,6 +1634,177 @@ button:focus-visible {
   color: var(--rough);
 }
 
+/* User flairs: a labelled button in the result card's top-right corner opens the sheet. */
+.flairs-corner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+}
+
+.flairs-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 12px;
+  background: rgb(8 10 40 / 0.45);
+  box-shadow:
+    inset 0 0 0 1px var(--surface-line),
+    inset 0 1px 0 var(--surface-top);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.flairs-btn:active {
+  transform: scale(0.96);
+}
+
+.flairs-btn img {
+  border-radius: 7px;
+}
+
+/* The date line moves left to make room for the button. */
+.eyebrow.beside-flairs {
+  align-self: stretch;
+  padding-right: 118px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * "New User Flair Obtained!": a bubble pointing at the button from its left,
+ * wobbling for attention. It sits on the date line, never on the score.
+ */
+.flair-nudge {
+  position: relative;
+  margin-right: 9px;
+  padding: 7px 11px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, var(--reward-a), var(--reward-b));
+  box-shadow: 0 6px 18px var(--reward-glow);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  transform-origin: 100% 50%;
+  animation: flair-nudge 2.4s ease-in-out 0.6s infinite;
+}
+
+.flair-nudge::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -6px;
+  margin-top: -7px;
+  border: 7px solid transparent;
+  border-right: 0;
+  border-left-color: #b354ff;
+}
+
+@keyframes flair-nudge {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  10% {
+    transform: rotate(-3deg) scale(1.06);
+  }
+  20% {
+    transform: rotate(3deg) scale(1.06);
+  }
+  30% {
+    transform: rotate(-2deg) scale(1.03);
+  }
+  40% {
+    transform: rotate(1deg);
+  }
+}
+
+.badge-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.badge-tile {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 6px;
+  border-radius: 13px;
+  background: rgb(8 10 40 / 0.55);
+  box-shadow: inset 0 0 0 1px var(--surface-line);
+  text-align: left;
+}
+
+.badge-tile img {
+  flex: none;
+  border-radius: 9px;
+}
+
+.badge-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.badge-text strong {
+  font-size: 13px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge-text small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge-tile.locked {
+  opacity: 0.5;
+}
+
+.badge-tile.locked img {
+  filter: grayscale(1);
+}
+
+.badge-tile:disabled {
+  cursor: default;
+}
+
+.badge-tile:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.badge-tile.wearing {
+  box-shadow:
+    inset 0 0 0 2px var(--reward-a),
+    0 0 14px var(--reward-glow);
+}
+
+.badge-tile.wearing small {
+  color: #ffc4ff;
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -1571,4 +1915,104 @@ button:focus-visible {
   .hint-dot {
     transform: translate(86px, 26px);
   }
+}
+
+/* ======================================================================
+   Create: drawing a challenge
+   ====================================================================== */
+
+/* The line as it's being drawn, and where it will close. */
+.draw-fill {
+  fill: rgb(239 217 180 / 0.18);
+}
+
+.draw-trail {
+  fill: none;
+  stroke: var(--paper-a);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.draw-close {
+  stroke: var(--paper-a);
+  stroke-width: 0.5;
+  stroke-dasharray: 1.2 1.4;
+  opacity: 0.6;
+}
+
+/* A piece too small or too thin to keep, in the warning colour so it's found at once. */
+.paper-bad {
+  fill: #ff7a62;
+  stroke: #ffb3a6;
+  stroke-width: 0.5;
+  stroke-linejoin: round;
+}
+
+.step.drawn {
+  color: var(--paper-a);
+}
+
+.step-number {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.caption-warn {
+  color: #ffb3a6;
+  font-weight: 700;
+}
+
+/* Create sits with Join, but its pill is an action, so it takes the action colours. */
+/*
+ * Create is the most important thing on the card, so its pill is gold and
+ * keeps popping out and wobbling, with the same shine as Join.
+ */
+.create-row strong {
+  background: linear-gradient(180deg, #ffe58a, #f2b31f);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  color: #3d2600;
+  animation: pop-wobble 2.8s ease-in-out 0.8s infinite;
+}
+
+@keyframes pop-wobble {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: scale(1.14);
+  }
+  14% {
+    transform: scale(1.14) rotate(-7deg);
+  }
+  20% {
+    transform: scale(1.14) rotate(6deg);
+  }
+  26% {
+    transform: scale(1.12) rotate(-4deg);
+  }
+  32% {
+    transform: scale(1.1) rotate(2deg);
+  }
+  38% {
+    transform: scale(1.05);
+  }
+}
+
+/* The drawing mat is square, so every part of it you can see is part of the board. */
+.create .board-wrap {
+  container-type: size;
+  justify-content: center;
+  align-items: center;
+}
+
+.create .board {
+  flex: none;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
 }

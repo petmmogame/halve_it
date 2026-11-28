@@ -18,6 +18,7 @@ import { type Cut, leftShare } from '../shared/geometry';
 import { Board } from './components/Board';
 import { Logo } from './components/Logo';
 import { Mini } from './components/Mini';
+import { Create } from './components/Create';
 import { Results } from './components/Results';
 import { SoundToggle } from './components/SoundToggle';
 import { getJson } from './lib/api';
@@ -106,7 +107,8 @@ type Phase =
   | { name: 'loading' }
   | { name: 'failed'; message: string }
   | { name: 'play' }
-  | { name: 'results' };
+  | { name: 'results' }
+  | { name: 'create' };
 
 /**
  * Where to open from the post's saved copy of this player's day. A round with
@@ -210,6 +212,8 @@ const Game = () => {
     }
   };
 
+  if (phase.name === 'create') return <Create />;
+
   if (phase.name === 'loading') {
     return (
       <main className="screen centered">
@@ -229,7 +233,17 @@ const Game = () => {
   }
 
   if (phase.name === 'results') {
-    if (results) return <Results init={init} shapes={shapes} data={results} celebrate={justFinished} />;
+    if (results) {
+      return (
+        <Results
+          init={init}
+          shapes={shapes}
+          data={results}
+          celebrate={justFinished}
+          onCreate={() => setPhase({ name: 'create' })}
+        />
+      );
+    }
     return (
       <main className="screen centered">
         <p className="caption">{submitError ?? 'Comparing your cuts…'}</p>
@@ -294,7 +308,7 @@ const Game = () => {
               <strong>{formatPct(running)}</strong> off
             </>
           ) : (
-            `#${init.number}`
+            init.challenge ? 'Challenge' : `#${init.number}`
           )}
         </span>
       </header>
