@@ -1,8 +1,9 @@
 /**
  * Draws the subreddit's custom emoji for badge flair, as 128×128 SVGs on a
  * small neon plate so they read on both light and dark Reddit themes:
- * the split "H", a streak flame cut in half, a perfect cut, and gold, silver
- * and bronze trophies.
+ * the split "H", a streak flame cut in half, a perfect cut, gold, silver and
+ * bronze trophies, the developer's "</>", a challenger's "VS" and a creator's
+ * pencil.
  * Usage: node <bundled emoji.mjs> <out dir> <outfit.woff2>
  */
 import { writeFileSync } from 'node:fs';
@@ -74,6 +75,35 @@ const perfectApple = (): string => {
   return emoji(cutOutline('object-red-apple', C, C + 2, 96, 0.1, angle, gap, 3, ['url(#appleTop)', 'url(#appleBottom)']) + highlight, defs);
 };
 
+/** Two-stop gradients for a cut emoji's top and bottom halves, the top a little lighter. */
+const halfGradients = (top: [string, string], bottom: [string, string]): string => {
+  const halves: [string, [string, string]][] = [
+    ['top', top],
+    ['bottom', bottom],
+  ];
+  return halves
+    .map(
+      ([id, [from, to]]) =>
+        `<linearGradient id="${id}" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`
+    )
+    .join('');
+};
+
+const HALVES: [string, string] = ['url(#top)', 'url(#bottom)'];
+
+/** Short text cut in half along the logo's diagonal, with the blade, in a pair of gradients. */
+const cutWord = (word: string, size: number, top: [string, string], bottom: [string, string]): string => {
+  const angle = -0.36;
+  const text = (fill: string) =>
+    `<text x="${C}" y="${C + size * 0.35}" font-family="O" font-weight="800" font-size="${size}" letter-spacing="${-size * 0.04}" text-anchor="middle" fill="${fill}">${word}</text>`;
+  const reach = 56;
+  return emoji(
+    cutApart(text, C, C, angle, 4, HALVES) +
+      blade(C - Math.cos(angle) * reach, C - Math.sin(angle) * reach, C + Math.cos(angle) * reach, C + Math.sin(angle) * reach, 3.5),
+    halfGradients(top, bottom)
+  );
+};
+
 const files: Record<string, string> = {
   'halve-it': splitH(),
   'halve-streak': emoji(cutOutline('object-fire', C, C + 2, 100, 0, -0.55, 4)),
@@ -81,6 +111,12 @@ const files: Record<string, string> = {
   'halve-gold': trophy(METALS.gold),
   'halve-silver': trophy(METALS.silver),
   'halve-bronze': trophy(METALS.bronze),
+  'halve-developer': cutWord('&lt;/&gt;', 84, ['#b8f3ff', '#3fc8ff'], ['#5fd0ff', '#2f6bff']),
+  'halve-challenge': cutWord('VS', 92, ['#ff9cf0', '#ff3cdc'], ['#c77dff', '#7850ff']),
+  'halve-create': emoji(
+    cutOutline('object-pencil', C, C, 86, 0, -0.78, 4, 0, HALVES),
+    halfGradients(['#fff0a8', '#ffd04a'], ['#ffd25a', '#e09a10'])
+  ),
 };
 
 for (const [name, svg] of Object.entries(files)) writeFileSync(`${outDir}/${name}.svg`, svg);

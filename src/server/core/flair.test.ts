@@ -22,7 +22,7 @@ const fake = vi.hoisted(() => {
 
 vi.mock('@devvit/web/server', () => ({ reddit: fake.reddit }));
 
-const { BADGES, setUpBadgeFlairs } = await import('./flair');
+const { BADGES, setUpBadgeFlairs, streakFlairText } = await import('./flair');
 
 describe('setUpBadgeFlairs', () => {
   beforeEach(() => {
@@ -35,11 +35,14 @@ describe('setUpBadgeFlairs', () => {
     expect(result).toEqual({ created: Object.keys(BADGES).length, updated: 0 });
     expect(fake.templates.map((t) => t.text)).toEqual([
       ':halve-it: Halve It player',
-      ':halve-streak: Streak',
+      ':halve-streak: Day Streak',
       ':halve-perfect: Perfect cutter',
       ':halve-gold: 1st place',
       ':halve-silver: 2nd place',
       ':halve-bronze: 3rd place',
+      ':halve-challenge: New challenger',
+      ':halve-create: The creator',
+      ':halve-developer: Dev guy',
     ]);
     for (const { options } of fake.templates) {
       expect(options).toMatchObject<Partial<CreateFlairTemplateOptions>>({
@@ -69,5 +72,11 @@ describe('setUpBadgeFlairs', () => {
     expect(fake.templates.filter((t) => t.text.startsWith(':halve-gold:'))).toEqual([
       expect.objectContaining({ id: 'old-gold', text: ':halve-gold: 1st place' }),
     ]);
+  });
+});
+
+describe('streakFlairText', () => {
+  it("puts the player's streak in front of the badge", () => {
+    expect(streakFlairText(7)).toBe(':halve-streak: 7 Day Streak');
   });
 });
