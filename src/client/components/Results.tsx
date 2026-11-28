@@ -16,6 +16,8 @@ import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import { reportChallenge, reportProblem } from '../lib/report';
 import { sound } from '../lib/sound';
+import badgeIcon from '../assets/badges/it.png';
+import { BadgeSheet } from './BadgeSheet';
 import { ChallengeSheet } from './ChallengeSheet';
 import { Confetti } from './Confetti';
 import { PodiumMessage } from './PodiumMessage';
@@ -61,6 +63,7 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
   const [posting, setPosting] = useState(false);
   const [countdown, setCountdown] = useState(() => untilNextPuzzle());
   const [challenging, setChallenging] = useState(false);
+  const [showBadges, setShowBadges] = useState(false);
   const [joined, setJoined] = useState(data.joined);
   const [joining, setJoining] = useState(false);
 
@@ -109,6 +112,11 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
   return (
     <main className="screen results">
       <section className="card result-card">
+        {loggedIn && (
+          <button type="button" className="badges-btn" aria-label="Your badges" onClick={() => setShowBadges(true)}>
+            <img src={badgeIcon} alt="" width={30} height={30} />
+          </button>
+        )}
         <p className="eyebrow">
           {init.challenge ? (
             <>Challenge by u/{init.challenge.creator}</>
@@ -233,8 +241,14 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
         </p>
       </footer>
       {challenging && (
-        <ChallengeSheet title={puzzleTitle(init)} total={result.total} onClose={() => setChallenging(false)} />
+        <ChallengeSheet
+          title={puzzleTitle(init)}
+          total={result.total}
+          loggedIn={loggedIn}
+          onClose={() => setChallenging(false)}
+        />
       )}
+      {showBadges && <BadgeSheet onClose={() => setShowBadges(false)} />}
       {podium && (
         <>
           <PodiumMessage />

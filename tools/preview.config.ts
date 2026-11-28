@@ -12,6 +12,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import {
+  type BadgesResponse,
   type ChallengeResponse,
   type CutRequest,
   type CutResponse,
@@ -21,6 +22,7 @@ import {
   type ReportResponse,
   type ResultsResponse,
   type SubmitRequest,
+  type WearRequest,
   puzzleNumber,
   totalError,
 } from '../src/shared/api';
@@ -96,6 +98,18 @@ const readBody = (req: NodeJS.ReadableStream): Promise<string> =>
     req.on('end', () => done(raw));
   });
 
+/** A player partway through collecting badges, wearing their streak. */
+const PREVIEW_BADGES: BadgesResponse = {
+  earned: [
+    { badge: 'player', text: 'Halve It player' },
+    { badge: 'streak', text: '4 Day Streak' },
+    { badge: 'perfect', text: 'Perfect cutter' },
+    { badge: 'gold', text: '2 Times Winner' },
+    { badge: 'challenger', text: 'New challenger' },
+  ],
+  wearing: 'streak',
+};
+
 const mockApi = (): Plugin => ({
   name: 'halve-it-mock-api',
   configureServer(server) {
@@ -155,6 +169,17 @@ const mockApi = (): Plugin => ({
         });
         return;
       }
+      // Before /api/challenge, which would otherwise match /api/challenged too.
+      if (req.url.startsWith('/api/badges')) return send(PREVIEW_BADGES);
+      if (req.url.startsWith('/api/flair')) {
+        void readBody(req).then((raw) => {
+          const body: WearRequest = JSON.parse(raw);
+          const reply: BadgesResponse = { ...PREVIEW_BADGES, wearing: body.badge };
+          send(reply);
+        });
+        return;
+      }
+      if (req.url.startsWith('/api/challenged')) return send({ status: 'ok' });
       if (req.url.startsWith('/api/challenge')) {
         // Pretend the post was made, and open it as the challenge scenario.
         const reply: ChallengeResponse = { url: 'http://localhost:5199/splash.html?state=challenge' };

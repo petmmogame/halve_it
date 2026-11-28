@@ -3,6 +3,7 @@ import { context, reddit } from '@devvit/web/server';
 import { isT1, isT3 } from '@devvit/web/shared';
 import {
   type ApiError,
+  type BadgesResponse,
   type ChallengeInfo,
   type ChallengeResponse,
   type CutResponse,
@@ -11,6 +12,7 @@ import {
   type ReportResponse,
   type ResultsResponse,
   SHAPES_PER_DAY,
+  isBadge,
   puzzleNumber,
   puzzleTitle,
   scoreComment,
@@ -25,6 +27,7 @@ import {
 } from '../../shared/drawing';
 import { type Pt, type Shape, cutShare, isCut } from '../../shared/geometry';
 import { shapeLabel } from '../../shared/outlines';
+import { getBadges, refreshWornBadge, wearBadge } from '../core/flair';
 import { forgetThread, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
 import {
   type Scope,
@@ -36,6 +39,7 @@ import {
   getPuzzle,
   getResult,
   getStreak,
+  markBadgeDeed,
   markJoined,
   markShared,
   playerCount,
@@ -191,6 +195,13 @@ api.post('/submit', async (c) => {
   const scored = score(shapes, await getProgress(scope, user.id));
   if (!scored) return c.json(fail('Cut all five shapes first.'), 409);
   await saveResult(scope, user.id, user.name, scored, puzzle.live ? puzzle.date : null);
+  const subredditName = context.subredditName;
+  if (puzzle.live && subredditName) {
+    // A worn streak badge shows the new day count; failing that never costs the player their result.
+    await refreshWornBadge(subredditName, user, now).catch((error: unknown) => {
+      console.error(`Could not refresh the worn badge of ${user.name}`, error);
+    });
+  }
   // Another tab may have finished first; the stored result wins.
   const saved = (await getResult(scope, user.id)) ?? scored;
   return c.json<ResultsResponse>(await buildResults(scope, saved, user, now));
@@ -242,6 +253,41 @@ api.post('/join', async (c) => {
   }
   await markJoined(user.id);
   return c.json({ joined: true });
+});
+
+/* ---------------------------------------------------------------- */
+/* Badges                                                            */
+/* ---------------------------------------------------------------- */
+
+api.get('/badges', async (c) => {
+  const user = await currentUser();
+  if (!user) return c.json(fail('Log in to see your badges.'), 401);
+  return c.json<BadgesResponse>(await getBadges(user, today()));
+});
+
+/** Sets the player's flair to a badge they've earned. Only ever triggered by the player tapping it. */
+api.post('/flair', async (c) => {
+  const user = await currentUser();
+  const subredditName = context.subredditName;
+  if (!user || !subredditName) return c.json(fail('Log in to wear a badge.'), 401);
+  const body = await c.req.json<{ badge?: unknown }>().catch(() => ({ badge: undefined }));
+  if (!isBadge(body.badge)) return c.json(fail('That badge does not exist.'), 400);
+  try {
+    const badges = await wearBadge(subredditName, user, body.badge, today());
+    if (!badges) return c.json(fail("You haven't earned that badge yet."), 403);
+    return c.json<BadgesResponse>(badges);
+  } catch (error) {
+    console.error(`Could not set the ${body.badge} badge flair for ${user.name}`, error);
+    return c.json(fail('Could not change your flair. Try again in a moment.'), 502);
+  }
+});
+
+/** Records that the player copied a link to challenge a friend, which earns the challenger badge. */
+api.post('/challenged', async (c) => {
+  const user = await currentUser();
+  if (!user) return c.json(fail('Log in to earn badges.'), 401);
+  await markBadgeDeed(user.id, 'challenged');
+  return c.json({ status: 'ok' });
 });
 
 /* ---------------------------------------------------------------- */
@@ -305,7 +351,9 @@ api.post('/challenge', async (c) => {
     return c.json(fail("You've already posted a challenge today. Come back tomorrow!"), 429);
   }
   try {
-    return c.json<ChallengeResponse>({ url: await postChallenge(user.name, shapes, date) });
+    const url = await postChallenge(user.name, shapes, date);
+    await markBadgeDeed(user.id, 'created');
+    return c.json<ChallengeResponse>({ url });
   } catch (error) {
     console.error(`Failed to post a challenge for ${user.name}`, error);
     await releaseDailyChallenge(user.id, date);

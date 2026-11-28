@@ -2,7 +2,10 @@ import { redis } from '@devvit/web/server';
 import {
   FIRST_DATE,
   addDays,
+  type Badge,
   type DayResult,
+  errorOf,
+  isBadge,
   type LeaderRow,
   type ResultsResponse,
   SHAPES_PER_DAY,
@@ -40,6 +43,8 @@ const keys = {
   flags: (postId: string) => `challenge:${postId}:flags`,
   /** Players who posted a challenge on a date (userId → '1'), so each may post one a day. */
   created: (date: string) => `created:${date}`,
+  /** Set once a finished day's podium has been credited, so it is never credited twice. */
+  podium: (date: string) => `podium:${date}`,
 };
 
 const shapeIndexes = Array.from({ length: SHAPES_PER_DAY }, (_, i) => i);
@@ -171,6 +176,8 @@ export const saveResult = async (
   await redis.zAdd(keys.board(scope), { member: username, score: Math.round(result.total * 10) });
   await redis.incrBy(keys.sum(scope), Math.round(result.total * 10));
   if (streakDate) await bumpStreak(userId, streakDate);
+  const perfect = result.shares.some((share) => errorOf(share) === 0);
+  await redis.hSet(keys.user(userId), { played: '1', ...(perfect ? { perfect: '1' } : {}) });
   // Playing refreshes the 30-day clock on the player's streak and on the puzzle's results.
   await keep(...scopeKeys(scope), keys.user(userId));
 };
@@ -204,6 +211,85 @@ export const buildResults = async (
 
 export const markJoined = async (userId: string): Promise<void> => {
   await redis.hSet(keys.user(userId), { joined: '1' });
+  await keep(keys.user(userId));
+};
+
+/* ---------------------------------------------------------------- */
+/* Badges                                                            */
+/* ---------------------------------------------------------------- */
+
+/** What a player has done towards badges, from their record (which expires like the rest). */
+export type BadgeRecord = {
+  played: boolean;
+  perfect: boolean;
+  challenged: boolean;
+  created: boolean;
+  /** Days they finished first. */
+  wins: number;
+  silver: boolean;
+  bronze: boolean;
+  wearing: Badge | null;
+};
+
+export const getBadgeRecord = async (userId: string): Promise<BadgeRecord> => {
+  const [played, perfect, challenged, created, wins, silver, bronze, wearing] = await redis.hMGet(keys.user(userId), [
+    'played',
+    'perfect',
+    'challenged',
+    'created',
+    'wins',
+    'silver',
+    'bronze',
+    'wearing',
+  ]);
+  return {
+    played: played === '1',
+    perfect: perfect === '1',
+    challenged: challenged === '1',
+    created: created === '1',
+    wins: Number(wins) || 0,
+    silver: silver === '1',
+    bronze: bronze === '1',
+    wearing: isBadge(wearing) ? wearing : null,
+  };
+};
+
+/** Records that a player challenged a friend, or posted a challenge of their own. */
+export const markBadgeDeed = async (userId: string, deed: 'challenged' | 'created'): Promise<void> => {
+  await redis.hSet(keys.user(userId), { [deed]: '1' });
+  await keep(keys.user(userId));
+};
+
+export const setWearing = async (userId: string, badge: Badge): Promise<void> => {
+  await redis.hSet(keys.user(userId), { wearing: badge });
+  await keep(keys.user(userId));
+};
+
+export type Place = 1 | 2 | 3;
+export type PodiumPlace = { name: string; place: Place };
+
+const asPlace = (n: number): Place | null => (n === 1 || n === 2 || n === 3 ? n : null);
+
+/**
+ * A finished day's top three, with players on the same score sharing a place,
+ * or null if that day has already been credited. Claiming it first means a
+ * repeated or overlapping daily job can never credit a win twice.
+ */
+export const claimPodium = async (date: string): Promise<PodiumPlace[] | null> => {
+  const key = keys.podium(date);
+  if (!(await redis.set(key, '1', { nx: true }))) return null;
+  await redis.expire(key, 60 * 60 * 24 * 3);
+  const rows = await redis.zRange(keys.board(dailyScope(date)), 0, 9, { by: 'rank' });
+  return rows.flatMap((row) => {
+    const place = asPlace(1 + rows.filter((other) => other.score < row.score).length);
+    return place ? [{ name: row.member, place }] : [];
+  });
+};
+
+/** Credits a podium place to a player: a win for first, the medal for second or third. */
+export const recordPlace = async (userId: string, place: Place): Promise<void> => {
+  if (place === 1) await redis.hIncrBy(keys.user(userId), 'wins', 1);
+  else await redis.hSet(keys.user(userId), { [place === 2 ? 'silver' : 'bronze']: '1' });
   await keep(keys.user(userId));
 };
 

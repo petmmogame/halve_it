@@ -108,6 +108,23 @@ export type ResultsResponse = {
   joined: boolean;
 };
 
+/** Badges a player can earn and wear as their user flair in the subreddit, in the order they're shown. */
+export const BADGES = ['player', 'streak', 'perfect', 'gold', 'silver', 'bronze', 'challenger', 'creator'] as const;
+export type Badge = (typeof BADGES)[number];
+
+export const isBadge = (value: unknown): value is Badge => BADGES.some((badge) => badge === value);
+
+/** A badge the player has earned, with the words it shows, e.g. "7 Day Streak". */
+export type EarnedBadge = { badge: Badge; text: string };
+
+export type BadgesResponse = {
+  earned: EarnedBadge[];
+  /** The badge the player last chose to wear here, if any. */
+  wearing: Badge | null;
+};
+
+export type WearRequest = { badge: Badge };
+
 /** Whether a rank is on the podium: first, second or third. */
 export const onPodium = (rank: number | null): boolean => rank !== null && rank >= 1 && rank <= 3;
 

@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type BadgesResponse,
   type ChallengeResponse,
   type CutResponse,
   type InitResponse,
@@ -61,6 +62,11 @@ const fake = vi.hoisted(() => {
       }
     },
     hLen: async (key: string) => hash(key).size,
+    hIncrBy: async (key: string, field: string, by: number) => {
+      const next = Number(hash(key).get(field) ?? 0) + by;
+      hash(key).set(field, String(next));
+      return next;
+    },
     incrBy: async (key: string, by: number) => {
       const next = Number(strings.get(key) ?? 0) + by;
       strings.set(key, String(next));
@@ -72,22 +78,32 @@ const fake = vi.hoisted(() => {
   /** Options passed to submitCustomPost, and posts removed, in order. */
   const submitted: Record<string, unknown>[] = [];
   const removed: string[] = [];
+  /** User flair set by the app, in order: [username, text]. */
+  const flairs: [string, string][] = [];
   /** The request context; tests switch player or post by changing it. */
-  const context: { userId: string; username?: string | undefined; postId: string; postData: Record<string, unknown> } = {
+  const context: {
+    userId: string;
+    username?: string | undefined;
+    postId: string;
+    postData: Record<string, unknown>;
+    subredditName: string;
+  } = {
     userId: 't2_player',
     postId: 't3_post',
     postData: { date: '2026-11-20' },
+    subredditName: 'halve_it_dev',
   };
   const clear = () => {
     merged.length = 0;
     submitted.length = 0;
     removed.length = 0;
+    flairs.length = 0;
     Object.assign(context, { userId: 't2_player', username: undefined, postId: 't3_post', postData: { date: '2026-11-20' } });
     hashes.clear();
     sorted.clear();
     strings.clear();
   };
-  return { redis, clear, strings, merged, submitted, removed, context };
+  return { redis, clear, strings, merged, submitted, removed, flairs, context };
 });
 
 vi.mock('@devvit/web/server', () => ({
@@ -99,6 +115,17 @@ vi.mock('@devvit/web/server', () => ({
       fake.submitted.push(options);
       return { id: 't3_challenge', url: 'https://www.reddit.com/r/halve_it_dev/comments/challenge/' };
     },
+    // The badge templates "set up badge flairs" makes, one per emoji.
+    getUserFlairTemplates: async () =>
+      ['it', 'streak', 'perfect', 'gold', 'silver', 'bronze', 'challenge', 'create'].map((emoji) => ({
+        id: `template-${emoji}`,
+        text: `:halve-${emoji}: badge`,
+      })),
+    setUserFlair: async (options: { username: string; text: string }) => {
+      fake.flairs.push([options.username, options.text]);
+    },
+    // Real accounts are named p<number>; anything else (test players) doesn't exist.
+    getUserByUsername: async (name: string) => (/^p\d+$/.test(name) ? { id: `t2_${name}` } : undefined),
     getPostById: async (id: string) => ({
       mergePostData: async (postData: unknown) => {
         fake.merged.push([id, postData]);
@@ -112,6 +139,7 @@ vi.mock('@devvit/web/server', () => ({
 
 const { api } = await import('./api');
 const { attachPreview } = await import('../core/post');
+const { creditPodium } = await import('../core/flair');
 
 const post = (path: string, body: unknown) =>
   api.request(path, {
@@ -298,6 +326,12 @@ describe('player challenges', () => {
     expect(fake.submitted).toHaveLength(0);
   });
 
+  it('earns the creator badge by posting a challenge', async () => {
+    expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
+    const badges: BadgesResponse = await (await api.request('/badges')).json();
+    expect(badges.earned).toEqual([{ badge: 'creator', text: 'The creator' }]);
+  });
+
   it('lets each player post one challenge a day', async () => {
     expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
     const again = await post('/challenge', { shapes: drawings });
@@ -346,5 +380,98 @@ describe('player challenges', () => {
 
   it('only takes reports on player challenges', async () => {
     expect((await post('/report', {})).status).toBe(400);
+  });
+});
+
+describe('badges', () => {
+  beforeEach(() => {
+    fake.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const asPlayer = (n: number) => Object.assign(fake.context, { userId: `t2_p${n}`, username: `p${n}` });
+  const badges = async (): Promise<BadgesResponse> => (await api.request('/badges')).json();
+
+  /** Plays the daily puzzle of `date` on that day, cutting every shape to leave `target` percent. */
+  const playDay = async (date: string, target: number) => {
+    vi.setSystemTime(new Date(`${date}T12:00:00Z`));
+    Object.assign(fake.context, { postData: { date } });
+    const init: InitResponse = await (await api.request('/init')).json();
+    for (const [i, shape] of init.shapes.entries()) {
+      expect((await post('/cut', { index: i, cut: halvingCut(shape, 0.4 + i, target) })).status).toBe(200);
+    }
+    expect((await post('/submit', {})).status).toBe(200);
+  };
+
+  it('earns the player badge by finishing a puzzle, and perfect cutter for a 0.0 cut', async () => {
+    asPlayer(1);
+    expect((await badges()).earned).toEqual([]);
+
+    await playDay('2026-11-20', 50);
+
+    expect((await badges()).earned).toEqual([
+      { badge: 'player', text: 'Halve It player' },
+      { badge: 'perfect', text: 'Perfect cutter' },
+    ]);
+  });
+
+  it('wears an earned badge as flair, led by its emoji, and refuses badges not earned', async () => {
+    asPlayer(1);
+    await playDay('2026-11-20', 45);
+
+    const worn = await post('/flair', { badge: 'player' });
+    expect(worn.status).toBe(200);
+    expect(fake.flairs).toEqual([['p1', ':halve-it: Halve It player']]);
+    expect((await badges()).wearing).toBe('player');
+
+    expect((await post('/flair', { badge: 'gold' })).status).toBe(403);
+    expect((await post('/flair', { badge: 'developer' })).status).toBe(400);
+    expect(fake.flairs).toHaveLength(1);
+  });
+
+  it('earns the challenger badge from copying a challenge link', async () => {
+    asPlayer(1);
+    expect((await post('/challenged', {})).status).toBe(200);
+    expect((await badges()).earned).toEqual([{ badge: 'challenger', text: 'New challenger' }]);
+  });
+
+  it('keeps a worn streak counting each day, and falls back to the player badge when it breaks', async () => {
+    asPlayer(1);
+    await playDay('2026-11-20', 45);
+    await playDay('2026-11-21', 45);
+    expect((await post('/flair', { badge: 'streak' })).status).toBe(200);
+    expect(fake.flairs.at(-1)).toEqual(['p1', ':halve-streak: 2 Day Streak']);
+
+    await playDay('2026-11-22', 45);
+    expect(fake.flairs.at(-1)).toEqual(['p1', ':halve-streak: 3 Day Streak']);
+
+    await playDay('2026-11-24', 45);
+    expect(fake.flairs.at(-1)).toEqual(['p1', ':halve-it: Halve It player']);
+    expect((await badges()).wearing).toBe('player');
+  });
+
+  it("credits yesterday's final top three once, ties sharing a place and test players skipped", async () => {
+    const board = 'day:2026-11-19:board';
+    await fake.redis.zAdd(
+      board,
+      { member: 'p1', score: 20 },
+      { member: 'p2', score: 20 },
+      { member: 'p3', score: 30 },
+      { member: 'test-player-1', score: 35 },
+      { member: 'p4', score: 40 }
+    );
+    // p1 already has a win and wears the winner badge, so its count goes up on their flair.
+    await fake.redis.hSet('user:t2_p1', { wins: '1', wearing: 'gold', played: '1' });
+
+    await creditPodium('halve_it_dev', '2026-11-19', '2026-11-20');
+    await creditPodium('halve_it_dev', '2026-11-19', '2026-11-20');
+
+    expect(await fake.redis.hGet('user:t2_p1', 'wins')).toBe('2');
+    expect(await fake.redis.hGet('user:t2_p2', 'wins')).toBe('1');
+    expect(await fake.redis.hGet('user:t2_p3', 'bronze')).toBe('1');
+    expect(await fake.redis.hGet('user:t2_p3', 'silver')).toBeUndefined();
+    expect(await fake.redis.hGet('user:t2_p4', 'bronze')).toBeUndefined();
+    expect(fake.flairs).toEqual([['p1', ':halve-gold: 2 Times Winner']]);
   });
 });

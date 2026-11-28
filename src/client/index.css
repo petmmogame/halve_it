@@ -1634,6 +1634,103 @@ button:focus-visible {
   color: var(--rough);
 }
 
+/* Badges: a button in the result card's top-right corner opens the sheet. */
+.badges-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  box-shadow: 0 0 0 1px var(--surface-line);
+}
+
+.badges-btn:active {
+  transform: scale(0.94);
+}
+
+.badges-btn img {
+  border-radius: 9px;
+}
+
+.badge-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.badge-tile {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 6px;
+  border-radius: 13px;
+  background: rgb(8 10 40 / 0.55);
+  box-shadow: inset 0 0 0 1px var(--surface-line);
+  text-align: left;
+}
+
+.badge-tile img {
+  flex: none;
+  border-radius: 9px;
+}
+
+.badge-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.badge-text strong {
+  font-size: 13px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge-text small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge-tile.locked {
+  opacity: 0.5;
+}
+
+.badge-tile.locked img {
+  filter: grayscale(1);
+}
+
+.badge-tile:disabled {
+  cursor: default;
+}
+
+.badge-tile:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.badge-tile.wearing {
+  box-shadow:
+    inset 0 0 0 2px var(--reward-a),
+    0 0 14px var(--reward-glow);
+}
+
+.badge-tile.wearing small {
+  color: #ffc4ff;
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
