@@ -27,7 +27,7 @@ import {
 } from '../../shared/drawing';
 import { type Pt, type Shape, cutShare, isCut } from '../../shared/geometry';
 import { shapeLabel } from '../../shared/outlines';
-import { getBadges, hasNewBadge, refreshWornBadge, wearBadge } from '../core/flair';
+import { getBadges, getBadgesForCard, refreshWornBadge, wearBadge } from '../core/flair';
 import { forgetThread, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
 import {
   type Scope,
@@ -61,18 +61,18 @@ const currentUser = async (): Promise<{ id: string; name: string } | null> => {
   return name ? { id, name } : null;
 };
 
-/** The result card, with whether the player has a new flair waiting for them. */
+/** The result card, with the player's flairs and whether a new one is waiting for them. */
 const resultsCard = async (
   scope: Scope,
   result: DayResult,
   user: { id: string; name: string } | null,
   now: string
 ): Promise<ResultsResponse> => {
-  const [card, newFlair] = await Promise.all([
+  const [card, badges] = await Promise.all([
     buildResults(scope, result, user, now),
-    user ? hasNewBadge(user, now) : false,
+    user ? getBadgesForCard(user, now) : { flairs: null, newFlair: false },
   ]);
-  return { ...card, newFlair };
+  return { ...card, ...badges };
 };
 
 /** Scores cuts on the server so the leaderboard can't be fed made-up numbers. */

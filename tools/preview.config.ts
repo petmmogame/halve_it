@@ -129,6 +129,7 @@ const mockApi = (): Plugin => ({
         result: r,
         streak: 4,
         joined: false,
+        flairs: PREVIEW_BADGES,
         newFlair: true,
         // The huge day keeps fixed numbers, to check how very large ones fit.
         ...(state === 'huge'

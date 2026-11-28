@@ -438,6 +438,9 @@ describe('badges', () => {
       return init.results?.newFlair ?? false;
     };
     expect(await card()).toBe(true);
+    // The card carries the flairs themselves, so the sheet opens without waiting for them.
+    const init: InitResponse = await (await api.request('/init')).json();
+    expect(init.results?.flairs).toEqual({ earned: [{ badge: 'player', text: 'Halve It player' }], wearing: null });
 
     await api.request('/badges');
     expect(await card()).toBe(false);

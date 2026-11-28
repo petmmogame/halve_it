@@ -64,6 +64,7 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
   const [countdown, setCountdown] = useState(() => untilNextPuzzle());
   const [challenging, setChallenging] = useState(false);
   const [showFlairs, setShowFlairs] = useState(false);
+  const [flairs, setFlairs] = useState(data.flairs);
   const [newFlair, setNewFlair] = useState(data.newFlair);
 
   const openFlairs = () => {
@@ -262,7 +263,7 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
           onClose={() => setChallenging(false)}
         />
       )}
-      {showFlairs && <BadgeSheet onClose={() => setShowFlairs(false)} />}
+      {showFlairs && <BadgeSheet badges={flairs} onChange={setFlairs} onClose={() => setShowFlairs(false)} />}
       {podium && (
         <>
           <PodiumMessage />

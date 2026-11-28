@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { context } from '@devvit/web/client';
 import { BADGES, type Badge, type BadgesResponse } from '../../shared/api';
 import { getJson } from '../lib/api';
@@ -24,26 +24,33 @@ const INFO: Record<Badge, { image: string; name: string; how: string }> = {
   creator: { image: create, name: 'The creator', how: 'Post your shapes' },
 };
 
-type BadgeSheetProps = { onClose: () => void };
+type BadgeSheetProps = {
+  /** The flairs sent with the result card, so the sheet opens already filled in. */
+  badges: BadgesResponse | null;
+  onChange: (badges: BadgesResponse) => void;
+  onClose: () => void;
+};
 
 /** The player's user flairs; tapping an earned one wears it as their flair in the subreddit. */
-export const BadgeSheet = ({ onClose }: BadgeSheetProps) => {
-  const [badges, setBadges] = useState<BadgesResponse | null>(null);
+export const BadgeSheet = ({ badges, onChange, onClose }: BadgeSheetProps) => {
   const [busy, setBusy] = useState<Badge | null>(null);
   const [status, setStatus] = useState<{ text: string; bad: boolean } | null>(null);
 
+  // Opening the sheet marks the flairs as seen, and catches anything earned since the card loaded.
+  const hadBadges = useRef(badges !== null);
   useEffect(() => {
     getJson<BadgesResponse>('/api/badges')
-      .then(setBadges)
+      .then(onChange)
       .catch((error: unknown) => {
-        setStatus({ text: error instanceof Error ? error.message : 'Could not load your flairs', bad: true });
+        if (hadBadges.current) console.error('Could not refresh the flairs', error);
+        else setStatus({ text: error instanceof Error ? error.message : 'Could not load your flairs', bad: true });
       });
-  }, []);
+  }, [onChange]);
 
   const wear = async (badge: Badge) => {
     setBusy(badge);
     try {
-      setBadges(await getJson<BadgesResponse>('/api/flair', { badge }));
+      onChange(await getJson<BadgesResponse>('/api/flair', { badge }));
       journey.interaction(`badge_worn_${badge}`);
       setStatus({ text: `Now your flair in r/${context.subredditName}`, bad: false });
     } catch (error) {

@@ -106,6 +106,8 @@ export type ResultsResponse = {
   top: LeaderRow[];
   /** Whether the player joined the subreddit from the game. */
   joined: boolean;
+  /** The player's flairs, sent with the card so the flair sheet opens already filled in; null when logged out. */
+  flairs: BadgesResponse | null;
   /** Whether the player has earned a flair they haven't looked at yet. */
   newFlair: boolean;
 };

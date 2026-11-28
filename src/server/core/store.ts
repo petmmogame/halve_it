@@ -187,7 +187,7 @@ export const buildResults = async (
   result: DayResult,
   user: { id: string; name: string } | null,
   currentDate: string
-): Promise<Omit<ResultsResponse, 'newFlair'>> => {
+): Promise<Omit<ResultsResponse, 'flairs' | 'newFlair'>> => {
   const board = keys.board(scope);
   const [players, sum, rank, leaders, streak, prefs] = await Promise.all([
     redis.zCard(board),
