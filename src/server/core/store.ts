@@ -187,7 +187,7 @@ export const buildResults = async (
   result: DayResult,
   user: { id: string; name: string } | null,
   currentDate: string
-): Promise<ResultsResponse> => {
+): Promise<Omit<ResultsResponse, 'newFlair'>> => {
   const board = keys.board(scope);
   const [players, sum, rank, leaders, streak, prefs] = await Promise.all([
     redis.zCard(board),
@@ -229,10 +229,12 @@ export type BadgeRecord = {
   silver: boolean;
   bronze: boolean;
   wearing: Badge | null;
+  /** Earned badges the player has already seen in the flair sheet. */
+  seen: Badge[];
 };
 
 export const getBadgeRecord = async (userId: string): Promise<BadgeRecord> => {
-  const [played, perfect, challenged, created, wins, silver, bronze, wearing] = await redis.hMGet(keys.user(userId), [
+  const [played, perfect, challenged, created, wins, silver, bronze, wearing, seen] = await redis.hMGet(keys.user(userId), [
     'played',
     'perfect',
     'challenged',
@@ -241,6 +243,7 @@ export const getBadgeRecord = async (userId: string): Promise<BadgeRecord> => {
     'silver',
     'bronze',
     'wearing',
+    'seen',
   ]);
   return {
     played: played === '1',
@@ -251,7 +254,14 @@ export const getBadgeRecord = async (userId: string): Promise<BadgeRecord> => {
     silver: silver === '1',
     bronze: bronze === '1',
     wearing: isBadge(wearing) ? wearing : null,
+    seen: (seen ?? '').split(',').filter(isBadge),
   };
+};
+
+/** Remembers the badges a player has seen, so only ones earned later count as new. */
+export const markBadgesSeen = async (userId: string, badges: Badge[]): Promise<void> => {
+  await redis.hSet(keys.user(userId), { seen: badges.join(',') });
+  await keep(keys.user(userId));
 };
 
 /** Records that a player challenged a friend, or posted a challenge of their own. */

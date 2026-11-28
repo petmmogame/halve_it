@@ -63,7 +63,13 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
   const [posting, setPosting] = useState(false);
   const [countdown, setCountdown] = useState(() => untilNextPuzzle());
   const [challenging, setChallenging] = useState(false);
-  const [showBadges, setShowBadges] = useState(false);
+  const [showFlairs, setShowFlairs] = useState(false);
+  const [newFlair, setNewFlair] = useState(data.newFlair);
+
+  const openFlairs = () => {
+    setNewFlair(false);
+    setShowFlairs(true);
+  };
   const [joined, setJoined] = useState(data.joined);
   const [joining, setJoining] = useState(false);
 
@@ -113,11 +119,19 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
     <main className="screen results">
       <section className="card result-card">
         {loggedIn && (
-          <button type="button" className="badges-btn" aria-label="Your badges" onClick={() => setShowBadges(true)}>
-            <img src={badgeIcon} alt="" width={30} height={30} />
-          </button>
+          <div className="flairs-corner">
+            <button type="button" className="flairs-btn" onClick={openFlairs}>
+              <img src={badgeIcon} alt="" width={24} height={24} />
+              User Flairs
+            </button>
+            {newFlair && (
+              <p className="flair-nudge" role="status">
+                New User Flair Obtained!
+              </p>
+            )}
+          </div>
         )}
-        <p className="eyebrow">
+        <p className={loggedIn ? 'eyebrow beside-flairs' : 'eyebrow'}>
           {init.challenge ? (
             <>Challenge by u/{init.challenge.creator}</>
           ) : (
@@ -248,7 +262,7 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
           onClose={() => setChallenging(false)}
         />
       )}
-      {showBadges && <BadgeSheet onClose={() => setShowBadges(false)} />}
+      {showFlairs && <BadgeSheet onClose={() => setShowFlairs(false)} />}
       {podium && (
         <>
           <PodiumMessage />

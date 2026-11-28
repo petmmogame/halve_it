@@ -106,6 +106,8 @@ export type ResultsResponse = {
   top: LeaderRow[];
   /** Whether the player joined the subreddit from the game. */
   joined: boolean;
+  /** Whether the player has earned a flair they haven't looked at yet. */
+  newFlair: boolean;
 };
 
 /** Badges a player can earn and wear as their user flair in the subreddit, in the order they're shown. */

@@ -27,7 +27,7 @@ import {
 } from '../../shared/drawing';
 import { type Pt, type Shape, cutShare, isCut } from '../../shared/geometry';
 import { shapeLabel } from '../../shared/outlines';
-import { getBadges, refreshWornBadge, wearBadge } from '../core/flair';
+import { getBadges, hasNewBadge, refreshWornBadge, wearBadge } from '../core/flair';
 import { forgetThread, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
 import {
   type Scope,
@@ -40,6 +40,7 @@ import {
   getResult,
   getStreak,
   markBadgeDeed,
+  markBadgesSeen,
   markJoined,
   markShared,
   playerCount,
@@ -58,6 +59,20 @@ const currentUser = async (): Promise<{ id: string; name: string } | null> => {
   // The request usually carries the name; asking Reddit costs a round trip.
   const name = context.username ?? (await reddit.getCurrentUsername());
   return name ? { id, name } : null;
+};
+
+/** The result card, with whether the player has a new flair waiting for them. */
+const resultsCard = async (
+  scope: Scope,
+  result: DayResult,
+  user: { id: string; name: string } | null,
+  now: string
+): Promise<ResultsResponse> => {
+  const [card, newFlair] = await Promise.all([
+    buildResults(scope, result, user, now),
+    user ? hasNewBadge(user, now) : false,
+  ]);
+  return { ...card, newFlair };
 };
 
 /** Scores cuts on the server so the leaderboard can't be fed made-up numbers. */
@@ -138,7 +153,7 @@ api.get('/init', async (c) => {
     progress: result ? [] : progress,
     streak,
     players,
-    results: user && result ? await buildResults(scope, result, user, now) : null,
+    results: user && result ? await resultsCard(scope, result, user, now) : null,
     challenge: puzzle.challenge,
   });
 });
@@ -184,12 +199,12 @@ api.post('/submit', async (c) => {
     const body = await c.req.json<{ cuts?: unknown }>().catch(() => ({ cuts: undefined }));
     const scored = score(shapes, body.cuts);
     if (!scored) return c.json(fail('Those cuts could not be read.'), 400);
-    return c.json<ResultsResponse>(await buildResults(scope, scored, null, now));
+    return c.json<ResultsResponse>(await resultsCard(scope, scored, null, now));
   }
 
   // Already played: the stored result stands.
   const played = await getResult(scope, user.id);
-  if (played) return c.json<ResultsResponse>(await buildResults(scope, played, user, now));
+  if (played) return c.json<ResultsResponse>(await resultsCard(scope, played, user, now));
 
   // Score the cuts saved as they were made, not whatever this request sends.
   const scored = score(shapes, await getProgress(scope, user.id));
@@ -204,7 +219,7 @@ api.post('/submit', async (c) => {
   }
   // Another tab may have finished first; the stored result wins.
   const saved = (await getResult(scope, user.id)) ?? scored;
-  return c.json<ResultsResponse>(await buildResults(scope, saved, user, now));
+  return c.json<ResultsResponse>(await resultsCard(scope, saved, user, now));
 });
 
 /**
@@ -259,22 +274,25 @@ api.post('/join', async (c) => {
 /* Badges                                                            */
 /* ---------------------------------------------------------------- */
 
+/** The player's flairs. Opening them counts as seeing every one earned so far. */
 api.get('/badges', async (c) => {
   const user = await currentUser();
-  if (!user) return c.json(fail('Log in to see your badges.'), 401);
-  return c.json<BadgesResponse>(await getBadges(user, today()));
+  if (!user) return c.json(fail('Log in to see your flairs.'), 401);
+  const badges = await getBadges(user, today());
+  await markBadgesSeen(user.id, badges.earned.map((b) => b.badge));
+  return c.json<BadgesResponse>(badges);
 });
 
 /** Sets the player's flair to a badge they've earned. Only ever triggered by the player tapping it. */
 api.post('/flair', async (c) => {
   const user = await currentUser();
   const subredditName = context.subredditName;
-  if (!user || !subredditName) return c.json(fail('Log in to wear a badge.'), 401);
+  if (!user || !subredditName) return c.json(fail('Log in to wear a flair.'), 401);
   const body = await c.req.json<{ badge?: unknown }>().catch(() => ({ badge: undefined }));
-  if (!isBadge(body.badge)) return c.json(fail('That badge does not exist.'), 400);
+  if (!isBadge(body.badge)) return c.json(fail('That flair does not exist.'), 400);
   try {
     const badges = await wearBadge(subredditName, user, body.badge, today());
-    if (!badges) return c.json(fail("You haven't earned that badge yet."), 403);
+    if (!badges) return c.json(fail("You haven't earned that flair yet."), 403);
     return c.json<BadgesResponse>(badges);
   } catch (error) {
     console.error(`Could not set the ${body.badge} badge flair for ${user.name}`, error);
@@ -285,7 +303,7 @@ api.post('/flair', async (c) => {
 /** Records that the player copied a link to challenge a friend, which earns the challenger badge. */
 api.post('/challenged', async (c) => {
   const user = await currentUser();
-  if (!user) return c.json(fail('Log in to earn badges.'), 401);
+  if (!user) return c.json(fail('Log in to earn flairs.'), 401);
   await markBadgeDeed(user.id, 'challenged');
   return c.json({ status: 'ok' });
 });

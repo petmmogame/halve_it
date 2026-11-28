@@ -430,6 +430,22 @@ describe('badges', () => {
     expect(fake.flairs).toHaveLength(1);
   });
 
+  it('flags a new flair on the result card until the player opens their flairs', async () => {
+    asPlayer(1);
+    await playDay('2026-11-20', 45);
+    const card = async (): Promise<boolean> => {
+      const init: InitResponse = await (await api.request('/init')).json();
+      return init.results?.newFlair ?? false;
+    };
+    expect(await card()).toBe(true);
+
+    await api.request('/badges');
+    expect(await card()).toBe(false);
+
+    await post('/challenged', {});
+    expect(await card()).toBe(true);
+  });
+
   it('earns the challenger badge from copying a challenge link', async () => {
     asPlayer(1);
     expect((await post('/challenged', {})).status).toBe(200);

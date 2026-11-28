@@ -88,6 +88,7 @@ describe('earnedBadges', () => {
     silver: false,
     bronze: false,
     wearing: null,
+    seen: [],
   };
 
   it('earns nothing before playing', () => {
@@ -115,6 +116,7 @@ describe('earnedBadges', () => {
       silver: true,
       bronze: true,
       wearing: 'gold',
+      seen: [],
     };
     expect(earnedBadges(everything, 4)).toEqual([
       { badge: 'player', text: 'Halve It player' },

@@ -41,10 +41,10 @@ menu.post('/flair-setup', async (c) => {
   if (!subredditName) return c.json<UiResponse>({ showToast: 'Open this from the subreddit menu' }, 200);
   try {
     const { created, updated } = await setUpBadgeFlairs(subredditName);
-    return c.json<UiResponse>({ showToast: `Badge flairs ready: ${created} created, ${updated} updated` }, 200);
+    return c.json<UiResponse>({ showToast: `User flairs ready: ${created} created, ${updated} updated` }, 200);
   } catch (error) {
     console.error(`Error setting up badge flairs in r/${subredditName}: ${error}`);
-    return c.json<UiResponse>({ showToast: 'Could not set up badge flairs' }, 400);
+    return c.json<UiResponse>({ showToast: 'Could not set up user flairs' }, 400);
   }
 });
 

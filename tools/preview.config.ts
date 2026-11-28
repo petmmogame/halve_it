@@ -129,6 +129,7 @@ const mockApi = (): Plugin => ({
         result: r,
         streak: 4,
         joined: false,
+        newFlair: true,
         // The huge day keeps fixed numbers, to check how very large ones fit.
         ...(state === 'huge'
           ? { rank: 938_300, players: 1_000_002, average: 11.4, top: RIVALS }

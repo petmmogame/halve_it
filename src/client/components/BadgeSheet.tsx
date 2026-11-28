@@ -26,7 +26,7 @@ const INFO: Record<Badge, { image: string; name: string; how: string }> = {
 
 type BadgeSheetProps = { onClose: () => void };
 
-/** The player's badges; tapping an earned one wears it as their flair in the subreddit. */
+/** The player's user flairs; tapping an earned one wears it as their flair in the subreddit. */
 export const BadgeSheet = ({ onClose }: BadgeSheetProps) => {
   const [badges, setBadges] = useState<BadgesResponse | null>(null);
   const [busy, setBusy] = useState<Badge | null>(null);
@@ -36,7 +36,7 @@ export const BadgeSheet = ({ onClose }: BadgeSheetProps) => {
     getJson<BadgesResponse>('/api/badges')
       .then(setBadges)
       .catch((error: unknown) => {
-        setStatus({ text: error instanceof Error ? error.message : 'Could not load your badges', bad: true });
+        setStatus({ text: error instanceof Error ? error.message : 'Could not load your flairs', bad: true });
       });
   }, []);
 
@@ -55,14 +55,14 @@ export const BadgeSheet = ({ onClose }: BadgeSheetProps) => {
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-labelledby="badges-title" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet" role="dialog" aria-labelledby="flairs-title" onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
-          <h2 id="badges-title">Your badges</h2>
+          <h2 id="flairs-title">User Flairs</h2>
           <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>
             ×
           </button>
         </header>
-        <p className="caption sheet-note">Tap a badge you&rsquo;ve earned to wear it as your flair.</p>
+        <p className="caption sheet-note">Tap a flair you&rsquo;ve earned to wear it in r/{context.subredditName}.</p>
 
         <ul className="badge-grid" aria-busy={badges === null}>
           {BADGES.map((badge) => {

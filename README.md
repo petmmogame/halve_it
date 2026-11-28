@@ -11,7 +11,7 @@ Halve It is a daily puzzle game for Reddit. Every day there are five new shapes,
 - A new puzzle is posted automatically every day at **00:05 UTC**.
 - Everyone gets the same shapes each day, and each player gets one attempt.
 - Posting your score as a comment, posting a challenge and joining the community are always your choice. Nothing is posted or done on your behalf unless you tap the button for it.
-- Player data (cuts, results, streaks, badges and leaderboard entries) is deleted automatically **30 days** after it was last updated.
+- Player data (cuts, results, streaks, flairs and leaderboard entries) is deleted automatically **30 days** after it was last updated.
 
 ## How to play
 
@@ -49,7 +49,7 @@ Every day brings five shapes you'll recognise, from a library of over 500: anima
 - **Post score as comment** posts your score **from your own account** as a reply in the pinned results thread on the post, with a coloured square for each shape. It only happens when you tap the button.
 - **Challenge a friend** gives you a link to the puzzle, with your score if you like, to copy and send to a friend however you want.
 - **Join the community** to get tomorrow's shapes in your feed.
-- **Badges** (top of the card) can be worn as your community flair: your streak, a perfect cut, daily wins, 2nd and 3rd places, challenging a friend and making a challenge. Your flair only changes when you tap a badge; a worn streak or win count then keeps itself up to date.
+- **User Flairs** (top of the card) can be worn in the community: your streak, a perfect cut, daily wins, 2nd and 3rd places, challenging a friend and making a challenge. Your flair only changes when you tap one; a worn streak or win count then keeps itself up to date.
 - **Report a problem** opens a message to the community's moderators.
 
 ## Make your own challenge
@@ -70,7 +70,7 @@ A new puzzle is posted every day at **00:05 UTC**. Play on consecutive days to b
 
 **If a day's post is missing** or was deleted, choose **Halve It: post today's puzzle** from the subreddit's "…" menu. Only moderators see this option, and it never creates a duplicate.
 
-**Badges:** upload the emoji in the app's `assets/brand/emoji` folder under their file names, then choose **Halve It: set up badge flairs** from the "…" menu.
+**User flairs:** upload the emoji in the app's `assets/brand/emoji` folder under their file names, then choose **Halve It: set up user flairs** from the "…" menu.
 
 **Reports:** "Report a problem" in the game sends a message to your community's modmail. Player challenges have "Report this challenge" instead: more than three reports remove one automatically, and moderators can remove any challenge as usual.
 

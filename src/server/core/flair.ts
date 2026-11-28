@@ -101,6 +101,12 @@ const setBadgeFlair = async (subredditName: string, username: string, earned: Ea
   await reddit.setUserFlair({ subredditName, username, flairTemplateId: template.id, text: `${code} ${earned.text}` });
 };
 
+/** Whether the player has earned a badge they haven't seen yet. A growing count isn't new. */
+export const hasNewBadge = async (player: Player, today: string): Promise<boolean> => {
+  const [record, streak] = await Promise.all([getBadgeRecord(player.id), getStreak(player.id, today)]);
+  return earnedBadges(record, streak).some((b) => !record.seen.includes(b.badge));
+};
+
 export const getBadges = async (player: Player, today: string): Promise<BadgesResponse> => {
   const [record, streak] = await Promise.all([getBadgeRecord(player.id), getStreak(player.id, today)]);
   return { earned: earnedBadges(record, streak), wearing: record.wearing };
