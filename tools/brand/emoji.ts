@@ -1,0 +1,72 @@
+/**
+ * Draws the subreddit's custom emoji for badge flair, as 128×128 SVGs on a
+ * small neon plate so they read on both light and dark Reddit themes:
+ * the split "H", a streak flame cut in half, a perfect cut, and gold, silver
+ * and bronze trophies.
+ * Usage: node <bundled emoji.mjs> <out dir> <outfit.woff2>
+ */
+import { writeFileSync } from 'node:fs';
+import { blade, cutApart, cutOutline, neonDefs, outfitFace, ringsPath } from './neon';
+import { placeOutline } from './place';
+
+const [outDir = '.', outfitPath = ''] = process.argv.slice(2);
+const S = 128;
+const C = S / 2;
+
+const plate = `
+<rect x="3" y="3" width="122" height="122" rx="30" fill="url(#bg)"/>
+<rect x="3" y="3" width="122" height="122" rx="30" fill="url(#glowA)"/>
+<rect x="3" y="3" width="122" height="122" rx="30" fill="url(#glowC)"/>
+<rect x="4" y="4" width="120" height="120" rx="29" fill="none" stroke="rgb(150 220 255 / 0.45)" stroke-width="2"/>`;
+
+const emoji = (body: string, defs = ''): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}" width="${S}" height="${S}">
+<defs>${outfitFace(outfitPath)}${neonDefs(0.5)}${defs}</defs>
+${plate}
+${body}
+</svg>`;
+
+const splitH = (): string => {
+  const size = 104;
+  const angle = -0.36;
+  const letter = (fill: string) =>
+    `<text x="${C}" y="${C + size * 0.35}" font-family="O" font-weight="800" font-size="${size}" text-anchor="middle" fill="${fill}">H</text>`;
+  const reach = 56;
+  return emoji(
+    cutApart(letter, C, C, angle, 4) +
+      blade(C - Math.cos(angle) * reach, C - Math.sin(angle) * reach, C + Math.cos(angle) * reach, C + Math.sin(angle) * reach, 3.5)
+  );
+};
+
+type Metal = { light: string; mid: string; dark: string; edge: string };
+
+const METALS: Record<'gold' | 'silver' | 'bronze', Metal> = {
+  gold: { light: '#fff3b0', mid: '#f5b91f', dark: '#a86a00', edge: '#ffe17a' },
+  silver: { light: '#ffffff', mid: '#c3cde2', dark: '#6f7c9c', edge: '#e6eeff' },
+  bronze: { light: '#ffd6b0', mid: '#d98446', dark: '#7f3f16', edge: '#ffb27a' },
+};
+
+/** A trophy in polished metal with a glowing edge in the metal's own light colour. */
+const trophy = (metal: Metal): string => {
+  const d = ringsPath(placeOutline('object-trophy', C, C + 1, 98, 0));
+  const defs = `
+<linearGradient id="metal" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="${metal.light}"/><stop offset="0.5" stop-color="${metal.mid}"/><stop offset="1" stop-color="${metal.dark}"/></linearGradient>
+<filter id="edgeGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter>`;
+  return emoji(
+    `<path d="${d}" fill="none" stroke="${metal.edge}" stroke-width="5" filter="url(#edgeGlow)" opacity="0.9" fill-rule="evenodd"/>
+<g filter="url(#shadow)"><path d="${d}" fill="url(#metal)" fill-rule="evenodd"/><path d="${d}" fill="url(#sheen)" fill-rule="evenodd"/></g>
+<path d="${d}" fill="none" stroke="${metal.edge}" stroke-width="2" stroke-linejoin="round" fill-rule="evenodd"/>`,
+    defs
+  );
+};
+
+const files: Record<string, string> = {
+  'halve-it': splitH(),
+  'halve-streak': emoji(cutOutline('object-fire', C, C + 2, 100, 0, -0.55, 4)),
+  'halve-perfect': emoji(cutOutline('object-red-apple', C, C + 2, 96, 0.1, -0.6, 4, 3)),
+  'halve-gold': trophy(METALS.gold),
+  'halve-silver': trophy(METALS.silver),
+  'halve-bronze': trophy(METALS.bronze),
+};
+
+for (const [name, svg] of Object.entries(files)) writeFileSync(`${outDir}/${name}.svg`, svg);

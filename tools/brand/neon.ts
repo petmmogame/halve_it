@@ -81,14 +81,23 @@ export const cutApart = (paint: (fill: string) => string, x: number, y: number, 
 </g>`;
 };
 
-const ringsPath = (rings: Ring[]): string =>
+export const ringsPath = (rings: Ring[]): string =>
   rings.map((r) => `M${r.pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}Z`).join('');
 
 /**
  * A pool outline cut exactly in half at `angle`, with the game's own geometry,
- * and its halves parted.
+ * and its halves parted, with the blade in the gap when `bladeWidth` is set.
  */
-export const cutOutline = (id: string, x: number, y: number, size: number, tilt: number, angle: number, gap: number): string => {
+export const cutOutline = (
+  id: string,
+  x: number,
+  y: number,
+  size: number,
+  tilt: number,
+  angle: number,
+  gap: number,
+  bladeWidth = 0
+): string => {
   // halvingCut works on the game's 100-unit board, where shapes span 68.
   const board = { kind: 'outline', rings: placeOutline(id, 50, 50, 68, tilt) };
   const [x1, y1, x2, y2] = halvingCut(board, angle);
@@ -96,7 +105,12 @@ export const cutOutline = (id: string, x: number, y: number, size: number, tilt:
   const at = (bx: number, by: number): [number, number] => [x + (bx - 50) * scale, y + (by - 50) * scale];
   const [px, py] = at((x1 + x2) / 2, (y1 + y2) / 2);
   const d = ringsPath(placeOutline(id, x, y, size, tilt));
-  return cutApart((fill) => `<path d="${d}" fill="${fill}" fill-rule="evenodd"/>`, px, py, angle, gap);
+  const halves = cutApart((fill) => `<path d="${d}" fill="${fill}" fill-rule="evenodd"/>`, px, py, angle, gap);
+  if (bladeWidth <= 0) return halves;
+  const reach = size * 0.62;
+  const ux = Math.cos(angle) * reach;
+  const uy = Math.sin(angle) * reach;
+  return halves + blade(px - ux, py - uy, px + ux, py + uy, bladeWidth);
 };
 
 /** "Halve It" in Outfit, cut along a gentle diagonal through its middle, like the in-game logo. */
