@@ -1,6 +1,5 @@
 import { redis } from '@devvit/web/server';
 import {
-  FIRST_DATE,
   addDays,
   type Badge,
   type DayResult,
@@ -48,11 +47,6 @@ const keys = {
 };
 
 const shapeIndexes = Array.from({ length: SHAPES_PER_DAY }, (_, i) => i);
-
-/** Keys from features that no longer exist, still swept up by the retention job. */
-const legacyDayKeys = (date: string): string[] => [
-  ...Array.from({ length: 5 }, (_, i) => `day:${date}:cuts:${i}`),
-];
 
 const scopeKeys = (scope: Scope): string[] => [
   keys.results(scope),
@@ -360,27 +354,8 @@ export const forgetChallenge = async (postId: string): Promise<void> => {
 };
 
 /* ---------------------------------------------------------------- */
-/* Retention and testing aids                                        */
+/* Testing aids                                                     */
 /* ---------------------------------------------------------------- */
-
-/** Days back the daily sweep looks: one more than the retention period. */
-const SWEEP_DAYS = 31;
-
-/**
- * Daily sweep: makes sure every recently stored day, and every player who
- * played on it, is on the 30-day clock. Catches data written before expiry
- * was in place. Anything older has already expired, so the sweep stays the
- * same size however long the game runs. Challenge keys get their expiry when
- * written, so they need no sweep.
- */
-export const applyRetention = async (today: string): Promise<void> => {
-  const from = addDays(today, -SWEEP_DAYS);
-  for (let date = from < FIRST_DATE ? FIRST_DATE : from; date <= today; date = addDays(date, 1)) {
-    const scope = dailyScope(date);
-    const players = await redis.hKeys(keys.results(scope));
-    await keep(...scopeKeys(scope), ...legacyDayKeys(date), ...players.map((id) => keys.user(id)));
-  }
-};
 
 /** Testing aid: forgets a player's cuts and result for a date so they can play it again. */
 export const resetResult = async (date: string, userId: string, username: string): Promise<boolean> => {

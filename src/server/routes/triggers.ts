@@ -5,7 +5,7 @@ import { context } from '@devvit/web/server';
 import { addDays } from '../../shared/api';
 import { creditPodium } from '../core/flair';
 import { attachPreview, ensureDailyPost, forgetPost, today } from '../core/post';
-import { applyRetention, getPuzzle } from '../core/store';
+import { getPuzzle } from '../core/store';
 
 /**
  * Makes sure today's shapes are saved and today's post exists. Runs on install,
@@ -42,10 +42,6 @@ triggers.post('/on-post-delete', async (c) => {
 
 export const cron = new Hono();
 cron.post('/daily-post', async (c) => {
-  // Keep every stored player record on its 30-day clock, credit yesterday's podium, then post the day's puzzle.
-  await applyRetention(today()).catch((error: unknown) => {
-    console.error('Retention sweep failed', error);
-  });
   // Yesterday is over: credit its final top three with their badges.
   const subredditName = context.subredditName;
   const yesterday = addDays(today(), -1);
