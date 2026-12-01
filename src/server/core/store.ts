@@ -341,11 +341,14 @@ export const releaseDailyChallenge = async (userId: string, date: string): Promi
   await redis.hDel(keys.created(date), [userId]);
 };
 
-/** Records a report on a challenge, once per player, and returns how many players have reported it. */
-export const flagChallenge = async (postId: string, userId: string): Promise<number> => {
-  await redis.hSetNX(keys.flags(postId), userId, '1');
+/**
+ * Records a player's report on a challenge. Returns how many players have now
+ * reported it, or null if this player already had: each player counts once.
+ */
+export const flagChallenge = async (postId: string, userId: string): Promise<number | null> => {
+  const fresh = await redis.hSetNX(keys.flags(postId), userId, '1');
   await keep(keys.flags(postId));
-  return redis.hLen(keys.flags(postId));
+  return fresh ? redis.hLen(keys.flags(postId)) : null;
 };
 
 /** Forgets everything stored about a challenge, when its post is deleted. */

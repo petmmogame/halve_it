@@ -56,7 +56,7 @@ Every day brings five shapes you'll recognise, from a library of over 500: anima
 
 Tap **Create** on the result card and draw five shapes of your own: drag loops on the mat (overlaps merge, crossings are fine), and each shape is checked so it can be cut fairly. **Post game** posts your challenge **from your own account** as "Halve It challenge by u/yourname", with its own leaderboard. One challenge a day; challenges end after 30 days.
 
-If a challenge is inappropriate, tap **Report this challenge**. After more than three players report it, the post is removed automatically.
+If a challenge is inappropriate, tap **Report this challenge**. After more than three players report it, it goes to the community's moderators.
 
 ## Streaks and new puzzles
 
@@ -72,7 +72,7 @@ A new puzzle is posted every day at **00:05 UTC**. Play on consecutive days to b
 
 **User flairs:** upload the emoji in the app's `assets/brand/emoji` folder under their file names, then choose **Halve It: set up user flairs** from the "…" menu.
 
-**Reports:** "Report a problem" in the game sends a message to your community's modmail. Player challenges have "Report this challenge" instead: more than three reports remove one automatically, and moderators can remove any challenge as usual.
+**Reports:** "Report a problem" in the game sends a message to your community's modmail. Player challenges have "Report this challenge" instead: from the fourth player's report on, each reaches your mod queue.
 
 **Data:** player data expires 30 days after it was last updated; challenges and their reports, 30 days after posting. Deleting a puzzle post deletes what the app stored about it. Each day’s five shapes are kept so past puzzles never change; they hold no player data.
 

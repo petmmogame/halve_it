@@ -155,4 +155,5 @@ export type ChallengeRequest = { shapes: Pt[][][] };
 export type ChallengeResponse = { url: string };
 
 /** Reporting a challenge; it is taken down once enough players have reported it. */
-export type ReportResponse = { removed: boolean };
+/** Whether this report was passed on to the subreddit's moderators. */
+export type ReportResponse = { sentToMods: boolean };

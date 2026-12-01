@@ -75,9 +75,10 @@ const fake = vi.hoisted(() => {
   };
   /** Post data merged onto posts, in order: [post id, data]. */
   const merged: [string, unknown][] = [];
-  /** Options passed to submitCustomPost, and posts removed, in order. */
+  /** Options passed to submitCustomPost, posts removed, and posts reported to moderators, in order. */
   const submitted: Record<string, unknown>[] = [];
   const removed: string[] = [];
+  const reported: [string, string][] = [];
   /** User flair set by the app, in order: [username, text]. */
   const flairs: [string, string][] = [];
   /** The request context; tests switch player or post by changing it. */
@@ -97,13 +98,14 @@ const fake = vi.hoisted(() => {
     merged.length = 0;
     submitted.length = 0;
     removed.length = 0;
+    reported.length = 0;
     flairs.length = 0;
     Object.assign(context, { userId: 't2_player', username: undefined, postId: 't3_post', postData: { date: '2026-11-20' } });
     hashes.clear();
     sorted.clear();
     strings.clear();
   };
-  return { redis, clear, strings, merged, submitted, removed, flairs, context };
+  return { redis, clear, strings, merged, submitted, removed, reported, flairs, context };
 });
 
 vi.mock('@devvit/web/server', () => ({
@@ -126,7 +128,11 @@ vi.mock('@devvit/web/server', () => ({
     },
     // Real accounts are named p<number>; anything else (test players) doesn't exist.
     getUserByUsername: async (name: string) => (/^p\d+$/.test(name) ? { id: `t2_${name}` } : undefined),
+    report: async (post: { id: string }, options: { reason: string }) => {
+      fake.reported.push([post.id, options.reason]);
+    },
     getPostById: async (id: string) => ({
+      id,
       mergePostData: async (postData: unknown) => {
         fake.merged.push([id, postData]);
       },
@@ -364,18 +370,24 @@ describe('player challenges', () => {
     expect((await res.json()).message).toContain('ended');
   });
 
-  it('removes a challenge on its fourth report, counting each player once', async () => {
+  it('sends a challenge to the mod queue from its fourth report, counting each player once', async () => {
     onChallenge();
-    for (const n of [1, 2, 3, 3]) {
+    const report = async (n: number): Promise<boolean> => {
       asPlayer(n);
-      const report: ReportResponse = await (await post('/report', {})).json();
-      expect(report.removed).toBe(false);
-    }
-    asPlayer(4);
-    const fourth: ReportResponse = await (await post('/report', {})).json();
+      const reply: ReportResponse = await (await post('/report', {})).json();
+      return reply.sentToMods;
+    };
+    for (const n of [1, 2, 3, 3]) expect(await report(n)).toBe(false);
 
-    expect(fourth.removed).toBe(true);
-    expect(fake.removed).toEqual(['t3_challenge']);
+    expect(await report(4)).toBe(true);
+    expect(await report(4)).toBe(false);
+    expect(await report(5)).toBe(true);
+
+    expect(fake.reported).toEqual([
+      ['t3_challenge', 'Reported as inappropriate by 4 Halve It players'],
+      ['t3_challenge', 'Reported as inappropriate by 5 Halve It players'],
+    ]);
+    expect(fake.removed).toEqual([]);
   });
 
   it('only takes reports on player challenges', async () => {

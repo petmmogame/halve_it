@@ -14,13 +14,13 @@ export const reportProblem = (puzzle?: number): void => {
 
 /**
  * Reports a player-made challenge as inappropriate. Each player counts once,
- * and the post is taken down automatically after more than three reports.
+ * and after more than three reports the challenge goes to the moderators.
  */
 export const reportChallenge = async (): Promise<void> => {
   journey.interaction('challenge_reported');
   try {
-    const { removed } = await getJson<ReportResponse>('/api/report', {});
-    showToast(removed ? 'Thanks. This challenge has been taken down.' : 'Thanks, your report has been counted.');
+    const { sentToMods } = await getJson<ReportResponse>('/api/report', {});
+    showToast(sentToMods ? 'Thanks. The moderators will take a look.' : 'Thanks, your report has been counted.');
   } catch (error) {
     showToast(error instanceof Error ? error.message : 'Could not send your report. Try again later.');
   }

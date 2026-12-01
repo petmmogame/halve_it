@@ -188,7 +188,7 @@ const mockApi = (): Plugin => ({
         return send(reply);
       }
       if (req.url.startsWith('/api/report')) {
-        const reply: ReportResponse = { removed: false };
+        const reply: ReportResponse = { sentToMods: false };
         return send(reply);
       }
       return send({ status: 'ok' });

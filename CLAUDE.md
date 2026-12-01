@@ -109,7 +109,7 @@ npm run dev             # playtest on r/halve_it_dev (generates devvit.dev.json 
 
 ### Player challenges
 - Players draw five shapes and post them as a challenge (`POST /api/challenge`), from their own account (`runAs: 'USER'` with `userGeneratedContent`). Every shape is rebuilt from its loops on the server with `drawingFromLoops`; one challenge per player per day; titles are automatic, so there is no player text.
-- A challenge post carries `postData.kind = 'challenge'`. Its results live under `challenge:<postId>` (daily ones under `day:<date>`), never touch streaks, and the challenge itself expires 30 days after posting. Reports (`POST /api/report`) count once per player; the 4th removes the post.
+- A challenge post carries `postData.kind = 'challenge'`. Its results live under `challenge:<postId>` (daily ones under `day:<date>`), never touch streaks, and the challenge itself expires 30 days after posting. Reports (`POST /api/report`) count once per player; from the 4th on, each goes to the mod queue (`reddit.report`). The app never removes a challenge itself.
 
 ### Two subreddits
 - **r/halve_it** is the public demo the judges see. It only changes when a version is uploaded and installed. Ship there as the last step of a finished, verified change, and say which version went out.
