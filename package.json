@@ -23,7 +23,6 @@
     "@devvit/analytics": "^0.15.3",
     "@devvit/start": "0.15.3",
     "@devvit/web": "0.15.3",
-    "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
     "@fontsource-variable/outfit": "^5.3.0",
     "@hono/node-server": "2.1.6",
