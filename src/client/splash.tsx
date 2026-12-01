@@ -10,7 +10,6 @@ import { Results } from './components/Results';
 import { getJson } from './lib/api';
 import { readPostPreview } from './lib/postPreview';
 import { reportChallenge, reportProblem } from './lib/report';
-import { applyPalette } from './lib/theme';
 import { listenForButtonTaps } from './lib/sound';
 import { readView, saveView } from './lib/viewCache';
 
@@ -40,9 +39,6 @@ const Splash = () => {
   }, []);
 
   const date = init?.date ?? preview?.date;
-  useEffect(() => {
-    if (date) applyPalette(date);
-  }, [date]);
 
   const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
   const create = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'create');
