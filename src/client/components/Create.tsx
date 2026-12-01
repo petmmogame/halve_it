@@ -85,7 +85,10 @@ export const Create = () => {
   const caption =
     postError ??
     (mine.length === 0
-      ? 'Drag loops on the mat to draw a shape. Each one adds to it.'
+      ? // The daily limit shows up front, rather than as an error after five drawings.
+        index === 0
+        ? 'Drag loops on the mat to draw a shape. You can post one game a day.'
+        : 'Drag loops on the mat to draw a shape. Each one adds to it.'
       : mine.length >= MAX_LOOPS
         ? 'That’s the most loops one shape can hold. Undo, or move on.'
         : drawing.problem

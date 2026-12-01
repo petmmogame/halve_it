@@ -23,7 +23,6 @@ import { Results } from './components/Results';
 import { SoundToggle } from './components/SoundToggle';
 import { getJson } from './lib/api';
 import { journey } from './lib/journey';
-import { applyPalette } from './lib/theme';
 import { TICK_GAP_MS, listenForButtonTaps, sound, verdictFor } from './lib/sound';
 import { readView } from './lib/viewCache';
 
@@ -139,11 +138,9 @@ const Game = () => {
   const cutSinceOpen = useRef(false);
 
   useEffect(() => {
-    if (cached) applyPalette(cached.date);
     const load = async () => {
       try {
         const data = await getJson<InitResponse>('/api/init');
-        applyPalette(data.date);
         setInit(data);
         if (data.result) {
           setResults(data.results);

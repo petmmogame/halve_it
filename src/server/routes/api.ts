@@ -379,23 +379,29 @@ api.post('/challenge', async (c) => {
   }
 });
 
-/** Reports on a challenge, from different players, that take it down: more than three. */
-const REPORTS_TO_REMOVE = 4;
+/**
+ * Reports from different players before a challenge goes to the moderators.
+ * A few keep one player from filling the mod queue; moderators decide what is removed.
+ */
+const REPORTS_FOR_MODS = 4;
 
-/** Reports a challenge as inappropriate; enough reports remove the post. */
+/** Reports a challenge as inappropriate; from the fourth player on, each report reaches the mod queue. */
 api.post('/report', async (c) => {
   const at = postPuzzle();
   if (at.kind !== 'challenge') return c.json(fail('Only player challenges can be reported here.'), 400);
   const user = await currentUser();
   if (!user) return c.json(fail('Log in to report a challenge.'), 401);
   const reports = await flagChallenge(at.postId, user.id);
-  if (reports < REPORTS_TO_REMOVE || !isT3(at.postId)) return c.json<ReportResponse>({ removed: false });
+  if (reports === null || reports < REPORTS_FOR_MODS || !isT3(at.postId)) {
+    return c.json<ReportResponse>({ sentToMods: false });
+  }
   try {
-    await (await reddit.getPostById(at.postId)).remove();
-    console.log(`Removed challenge ${at.postId} after ${reports} reports`);
-    return c.json<ReportResponse>({ removed: true });
+    const challenge = await reddit.getPostById(at.postId);
+    await reddit.report(challenge, { reason: `Reported as inappropriate by ${reports} Halve It players` });
+    return c.json<ReportResponse>({ sentToMods: true });
   } catch (error) {
-    console.error(`Could not remove reported challenge ${at.postId}`, error);
-    return c.json<ReportResponse>({ removed: false });
+    // The report still counts; the next player's report tries the mod queue again.
+    console.error(`Could not send reported challenge ${at.postId} to the mod queue`, error);
+    return c.json<ReportResponse>({ sentToMods: false });
   }
 });

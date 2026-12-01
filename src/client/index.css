@@ -27,7 +27,7 @@
   --reward-b: #7b5cff;
   --reward-glow: rgb(200 80 255 / 0.55);
 
-  /* The paper colours (sand & periwinkle); kept in step with src/shared/theme.ts */
+  /* The paper colours: sand & periwinkle */
   --paper-a: #efd9b4;
   --paper-b: #b2c4ff;
 
