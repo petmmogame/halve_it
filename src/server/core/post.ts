@@ -1,11 +1,12 @@
 import { context, reddit, redis } from '@devvit/web/server';
 import { isT3 } from '@devvit/web/shared';
-import { FIRST_DATE, isDateString, prettyDate, puzzleNumber, utcDate } from '../../shared/api';
+import { type NextGame, FIRST_DATE, addDays, isDateString, prettyDate, puzzleNumber, utcDate } from '../../shared/api';
 import { type Shape, roundedShape } from '../../shared/geometry';
 import {
   RETENTION_SECONDS,
   type Scope,
   challengeScope,
+  challengeToPlay,
   dailyScope,
   forgetChallenge,
   getPuzzle,
@@ -80,6 +81,69 @@ export const resultsThread = async (postId: string): Promise<string> => {
   return comment.id;
 };
 
+/** The post flair moderators made for each kind of post, matched by its text. */
+const POST_FLAIRS: Record<PostPuzzle['kind'], string> = { daily: 'Official Game', challenge: 'User Creation' };
+
+/**
+ * Tags a new post with its kind's post flair. Set as the app, a moderator, so
+ * it works on players' challenges too. A post without its flair still plays,
+ * so a missing flair is logged rather than failing the post.
+ */
+const flairPost = async (postId: string, kind: PostPuzzle['kind']): Promise<void> => {
+  const name = POST_FLAIRS[kind];
+  const { subredditName } = context;
+  try {
+    if (!isT3(postId)) throw new Error(`Not a post id: ${postId}`);
+    const templates = await reddit.getPostFlairTemplates(subredditName);
+    const template = templates.find((t) => t.text.trim().toLowerCase() === name.toLowerCase());
+    if (!template) throw new Error(`No "${name}" post flair in r/${subredditName}`);
+    await reddit.setPostFlair({ subredditName, postId, flairTemplateId: template.id });
+  } catch (error) {
+    console.error(`Could not flair post ${postId} as "${name}"`, error);
+  }
+};
+
+/** How far back the result card looks for a game to catch up on: daily posts are remembered for 30 days. */
+const CATCH_UP_DAYS = 30;
+
+const postUrl = (postId: string): string =>
+  `https://www.reddit.com/r/${context.subredditName}/comments/${postId.replace(/^t3_/, '')}/`;
+
+/**
+ * The newest official game, from today back, that the player hasn't finished.
+ * `finished` says which of the given dates they have. Deleted posts are
+ * forgotten by onPostDelete, so every remembered post can be opened.
+ */
+const catchUpGame = async (
+  now: string,
+  finished: (dates: string[]) => Promise<boolean[]>
+): Promise<NextGame | null> => {
+  const dates = Array.from({ length: CATCH_UP_DAYS }, (_, back) => addDays(now, -back)).filter(
+    (date) => date >= FIRST_DATE
+  );
+  const [postIds, done] = await Promise.all([redis.mGet(dates.map(postKeys.forDate)), finished(dates)]);
+  for (const [i, date] of dates.entries()) {
+    const postId = postIds[i];
+    if (postId && !done[i]) return { kind: 'daily', number: puzzleNumber(date), url: postUrl(postId) };
+  }
+  return null;
+};
+
+/**
+ * What the result card offers next: the newest official game the player
+ * hasn't finished, else the newest player challenge they haven't, else nothing.
+ */
+export const nextGame = async (
+  now: string,
+  finished: (dates: string[]) => Promise<boolean[]>,
+  user: { id: string; name: string } | null
+): Promise<NextGame | null> => {
+  const daily = await catchUpGame(now, finished);
+  if (daily) return daily;
+  const challenge = await challengeToPlay(user, context.postId);
+  return challenge ? { kind: 'challenge', url: postUrl(challenge) } : null;
+};
+
 /** Creates the post for a date, or returns the existing one. */
 export const ensureDailyPost = async (date: string): Promise<{ id: string; created: boolean }> => {
   const existing = await redis.get(postKeys.forDate(date));
@@ -97,6 +161,7 @@ export const ensureDailyPost = async (date: string): Promise<{ id: string; creat
   await Promise.all(
     [postKeys.forDate(date), postKeys.date(post.id)].map((key) => redis.expire(key, RETENTION_SECONDS))
   );
+  await flairPost(post.id, 'daily');
   await resultsThread(post.id).catch((error: unknown) => {
     console.error('Could not start the results thread', error);
   });
@@ -135,6 +200,7 @@ export const postChallenge = async (creator: string, shapes: Shape[], date: stri
     },
   });
   await saveChallenge(post.id, { creator, createdDate: date, shapes });
+  await flairPost(post.id, 'challenge');
   return post.url;
 };
 

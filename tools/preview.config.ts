@@ -105,7 +105,6 @@ const PREVIEW_BADGES: BadgesResponse = {
     { badge: 'streak', text: '4 Day Streak' },
     { badge: 'perfect', text: 'Perfect cutter' },
     { badge: 'gold', text: '2 Times Winner' },
-    { badge: 'challenger', text: 'New challenger' },
   ],
   wearing: 'streak',
 };
@@ -131,6 +130,13 @@ const mockApi = (): Plugin => ({
         joined: false,
         flairs: PREVIEW_BADGES,
         newFlair: true,
+        // The huge day has nothing left to play, and the challenge leads to another one.
+        next:
+          state === 'huge'
+            ? null
+            : state === 'challenge'
+              ? { kind: 'challenge', url: 'http://localhost:5199/game.html?state=challenge' }
+              : { kind: 'daily', number: puzzleNumber(DATE) - 1, url: 'http://localhost:5199/game.html?state=fresh' },
         // The huge day keeps fixed numbers, to check how very large ones fit.
         ...(state === 'huge'
           ? { rank: 938_300, players: 1_000_002, average: 11.4, top: RIVALS }
@@ -171,7 +177,6 @@ const mockApi = (): Plugin => ({
         });
         return;
       }
-      // Before /api/challenge, which would otherwise match /api/challenged too.
       if (req.url.startsWith('/api/badges')) return send(PREVIEW_BADGES);
       if (req.url.startsWith('/api/flair')) {
         void readBody(req).then((raw) => {
@@ -181,7 +186,6 @@ const mockApi = (): Plugin => ({
         });
         return;
       }
-      if (req.url.startsWith('/api/challenged')) return send({ status: 'ok' });
       if (req.url.startsWith('/api/challenge')) {
         // Pretend the post was made, and open it as the challenge scenario.
         const reply: ChallengeResponse = { url: 'http://localhost:5199/splash.html?state=challenge' };

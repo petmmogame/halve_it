@@ -2,13 +2,13 @@ import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { context, navigateTo, showToast } from '@devvit/web/client';
 import {
   type InitResponse,
+  type NextGame,
   type ResultsResponse,
   errorOf,
   formatPct,
   gradeOf,
   onPodium,
   prettyDate,
-  puzzleTitle,
   untilNextPuzzle,
 } from '../../shared/api';
 import type { Shape } from '../../shared/geometry';
@@ -18,7 +18,6 @@ import { reportChallenge, reportProblem } from '../lib/report';
 import { sound } from '../lib/sound';
 import badgeIcon from '../assets/badges/it.png';
 import { BadgeSheet } from './BadgeSheet';
-import { ChallengeSheet } from './ChallengeSheet';
 import { Confetti } from './Confetti';
 import { PodiumMessage } from './PodiumMessage';
 import { Mini } from './Mini';
@@ -46,6 +45,9 @@ const SHARE_LABELS: Record<ShareState, string> = {
   posted: 'Score posted ✓',
 };
 
+const nextLabel = (next: NextGame | null): string =>
+  !next ? 'Create your own game' : next.kind === 'daily' ? `Play Halve It #${next.number}` : "Play a player's game";
+
 /** How many leaderboard rows fit on the card without scrolling. */
 const TOP_ROWS = 3;
 
@@ -62,7 +64,6 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
   const [shared, setShared] = useState(result.shared);
   const [posting, setPosting] = useState(false);
   const [countdown, setCountdown] = useState(() => untilNextPuzzle());
-  const [challenging, setChallenging] = useState(false);
   const [showFlairs, setShowFlairs] = useState(false);
   const [flairs, setFlairs] = useState(data.flairs);
   const [newFlair, setNewFlair] = useState(data.newFlair);
@@ -110,6 +111,14 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
     } finally {
       setJoining(false);
     }
+  };
+
+  const { next } = data;
+  // With nothing left to play, the main button makes a game instead.
+  const playNext = (e: MouseEvent) => {
+    if (!next) return onCreate(e);
+    journey.interaction(next.kind === 'daily' ? 'catch_up_opened' : 'player_game_opened');
+    navigateTo(next.url);
   };
 
   const top = data.top.slice(0, TOP_ROWS);
@@ -213,8 +222,8 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
       <footer className="actions dock">
         {!loggedIn && <p className="caption">Log in to Reddit to save your rank and streak.</p>}
         <div className="action-row">
-          <button className="cta" onClick={() => setChallenging(true)}>
-            Challenge a friend
+          <button className={next ? 'cta' : 'cta create-cta glow-sweep'} onClick={playNext}>
+            {nextLabel(next)}
           </button>
           {loggedIn && (
             <button className="paper-btn" disabled={shared || posting} onClick={() => void share()}>
@@ -230,7 +239,7 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
             </button>
           )}
         </div>
-        {loggedIn && (
+        {loggedIn && next && (
           <button className="join create-row" onClick={onCreate}>
             <span>Create your own shapes and let others play it!</span>
             <strong>Create</strong>
@@ -255,14 +264,6 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
           )}
         </p>
       </footer>
-      {challenging && (
-        <ChallengeSheet
-          title={puzzleTitle(init)}
-          total={result.total}
-          loggedIn={loggedIn}
-          onClose={() => setChallenging(false)}
-        />
-      )}
       {showFlairs && <BadgeSheet badges={flairs} onChange={setFlairs} onClose={() => setShowFlairs(false)} />}
       {podium && (
         <>

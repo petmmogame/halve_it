@@ -28,7 +28,7 @@ import {
 import { type Pt, type Shape, cutShare, isCut } from '../../shared/geometry';
 import { shapeLabel } from '../../shared/outlines';
 import { getBadges, getBadgesForCard, refreshWornBadge, wearBadge } from '../core/flair';
-import { forgetThread, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
+import { forgetThread, nextGame, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
 import {
   type Scope,
   buildResults,
@@ -38,9 +38,10 @@ import {
   getProgress,
   getPuzzle,
   getResult,
+  finishedDays,
   getStreak,
-  markBadgeDeed,
   markBadgesSeen,
+  markCreated,
   markJoined,
   markShared,
   playerCount,
@@ -61,18 +62,29 @@ const currentUser = async (): Promise<{ id: string; name: string } | null> => {
   return name ? { id, name } : null;
 };
 
-/** The result card, with the player's flairs and whether a new one is waiting for them. */
+/**
+ * Which days' official games count as done when looking for one to catch up on.
+ * Logged-out results aren't saved, so for them it's every day from the puzzle
+ * they just played on, and the card offers the day before.
+ */
+const finishedFor =
+  (puzzle: Puzzle, user: { id: string } | null) =>
+  async (dates: string[]): Promise<boolean[]> =>
+    user ? finishedDays(user.id, dates) : dates.map((date) => !puzzle.challenge && date >= puzzle.date);
+
+/** The result card, with the player's flairs, whether a new one is waiting, and the game to play next. */
 const resultsCard = async (
-  scope: Scope,
+  puzzle: Puzzle,
   result: DayResult,
   user: { id: string; name: string } | null,
   now: string
 ): Promise<ResultsResponse> => {
-  const [card, badges] = await Promise.all([
-    buildResults(scope, result, user, now),
+  const [card, badges, next] = await Promise.all([
+    buildResults(puzzle.scope, result, user, now),
     user ? getBadgesForCard(user, now) : { flairs: null, newFlair: false },
+    nextGame(now, finishedFor(puzzle, user), user),
   ]);
-  return { ...card, ...badges };
+  return { ...card, ...badges, next };
 };
 
 /** Scores cuts on the server so the leaderboard can't be fed made-up numbers. */
@@ -153,7 +165,7 @@ api.get('/init', async (c) => {
     progress: result ? [] : progress,
     streak,
     players,
-    results: user && result ? await resultsCard(scope, result, user, now) : null,
+    results: user && result ? await resultsCard(puzzle, result, user, now) : null,
     challenge: puzzle.challenge,
   });
 });
@@ -199,12 +211,12 @@ api.post('/submit', async (c) => {
     const body = await c.req.json<{ cuts?: unknown }>().catch(() => ({ cuts: undefined }));
     const scored = score(shapes, body.cuts);
     if (!scored) return c.json(fail('Those cuts could not be read.'), 400);
-    return c.json<ResultsResponse>(await resultsCard(scope, scored, null, now));
+    return c.json<ResultsResponse>(await resultsCard(puzzle, scored, null, now));
   }
 
   // Already played: the stored result stands.
   const played = await getResult(scope, user.id);
-  if (played) return c.json<ResultsResponse>(await resultsCard(scope, played, user, now));
+  if (played) return c.json<ResultsResponse>(await resultsCard(puzzle, played, user, now));
 
   // Score the cuts saved as they were made, not whatever this request sends.
   const scored = score(shapes, await getProgress(scope, user.id));
@@ -219,7 +231,7 @@ api.post('/submit', async (c) => {
   }
   // Another tab may have finished first; the stored result wins.
   const saved = (await getResult(scope, user.id)) ?? scored;
-  return c.json<ResultsResponse>(await resultsCard(scope, saved, user, now));
+  return c.json<ResultsResponse>(await resultsCard(puzzle, saved, user, now));
 });
 
 /**
@@ -300,14 +312,6 @@ api.post('/flair', async (c) => {
   }
 });
 
-/** Records that the player copied a link to challenge a friend, which earns the challenger badge. */
-api.post('/challenged', async (c) => {
-  const user = await currentUser();
-  if (!user) return c.json(fail('Log in to earn flairs.'), 401);
-  await markBadgeDeed(user.id, 'challenged');
-  return c.json({ status: 'ok' });
-});
-
 /* ---------------------------------------------------------------- */
 /* Player-made challenges                                            */
 /* ---------------------------------------------------------------- */
@@ -370,7 +374,7 @@ api.post('/challenge', async (c) => {
   }
   try {
     const url = await postChallenge(user.name, shapes, date);
-    await markBadgeDeed(user.id, 'created');
+    await markCreated(user.id);
     return c.json<ChallengeResponse>({ url });
   } catch (error) {
     console.error(`Failed to post a challenge for ${user.name}`, error);

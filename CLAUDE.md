@@ -117,7 +117,7 @@ npm run dev             # playtest on r/halve_it_dev (generates devvit.dev.json 
 - `devvit.json` is the production config. Moderator testing tools live in `tools/testing-menu.json`, are added only to the generated `devvit.dev.json`, and are refused server-side outside r/halve_it_dev. Never add them to `devvit.json`.
 
 ### Devvit Rules (judged under Polish)
-- The app never messages users. "Challenge a friend" only shows a link to copy.
+- The app never messages users.
 - Score comments are posted **as the user**, as replies to the pinned results thread, and only from an explicit button.
 - Joining the community is a separate, explicit button and never gates play.
 - Any Redis key holding player data must expire (`RETENTION_SECONDS`, 30 days); deleted posts are cleaned up by the `onPostDelete` trigger. Check new keys against this.

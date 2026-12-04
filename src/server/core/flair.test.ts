@@ -32,7 +32,6 @@ const TEMPLATES = [
   ':halve-gold: Winner',
   ':halve-silver: 2nd place',
   ':halve-bronze: 3rd place',
-  ':halve-challenge: New challenger',
   ':halve-create: The creator',
   ':halve-developer: Dev guy',
 ];
@@ -82,7 +81,6 @@ describe('earnedBadges', () => {
   const nothing: BadgeRecord = {
     played: false,
     perfect: false,
-    challenged: false,
     created: false,
     wins: 0,
     silver: false,
@@ -110,8 +108,7 @@ describe('earnedBadges', () => {
     const everything: BadgeRecord = {
       played: true,
       perfect: true,
-      challenged: true,
-      created: true,
+        created: true,
       wins: 2,
       silver: true,
       bronze: true,
@@ -125,7 +122,6 @@ describe('earnedBadges', () => {
       { badge: 'gold', text: '2 Times Winner' },
       { badge: 'silver', text: '2nd place' },
       { badge: 'bronze', text: '3rd place' },
-      { badge: 'challenger', text: 'New challenger' },
       { badge: 'creator', text: 'The creator' },
     ]);
   });

@@ -47,9 +47,9 @@ Every day brings five shapes you'll recognise, from a library of over 500: anima
 
 - **Your result card** shows your total, your rank among today's players, your streak, the day's average and the top three (in gold, silver and bronze).
 - **Post score as comment** posts your score **from your own account** as a reply in the pinned results thread on the post, with a coloured square for each shape. It only happens when you tap the button.
-- **Challenge a friend** gives you a link to the puzzle, with your score if you like, to copy and send to a friend however you want.
+- **Play Halve It #N** takes you to the newest daily game you haven't finished. After that, **Play a player's game** opens an unplayed challenge, then **Create your own game**.
 - **Join the community** to get tomorrow's shapes in your feed.
-- **User Flairs** (top of the card) can be worn in the community: your streak, a perfect cut, daily wins, 2nd and 3rd places, challenging a friend and making a challenge. Your flair only changes when you tap one; a worn streak or win count then keeps itself up to date.
+- **User Flairs** (top of the card) can be worn in the community: your streak, a perfect cut, daily wins, 2nd and 3rd places and making a challenge. Your flair only changes when you tap one; a worn streak or win count then keeps itself up to date.
 - **Report a problem** opens a message to the community's moderators.
 
 ## Make your own challenge
@@ -64,13 +64,13 @@ A new puzzle is posted every day at **00:05 UTC**. Play on consecutive days to b
 
 ## For moderators
 
-**Installing:** add Halve It to your community from its app page. Installing (or updating) posts today's puzzle straight away, and a new one follows every day at 00:05 UTC. There are no settings to configure.
+**Installing:** add Halve It to your community from its app page. Installing (or updating) posts today's puzzle straight away, and a new one follows every day at 00:05 UTC, with no settings to configure.
 
-**Each daily post** gets a pinned comment from the app, "Share your Halve It results here!", and players' score comments are posted as replies to it.
+**Each daily post** gets a pinned comment, "Share your Halve It results here!"; players' score comments reply to it.
 
-**If a day's post is missing** or was deleted, choose **Halve It: post today's puzzle** from the subreddit's "…" menu. Only moderators see this option, and it never creates a duplicate.
+**If a day's post is missing** or was deleted, choose **Halve It: post today's puzzle** from the subreddit's "…" menu. Only moderators see it; it never posts duplicates.
 
-**User flairs:** upload the emoji in the app's `assets/brand/emoji` folder under their file names, then choose **Halve It: set up user flairs** from the "…" menu.
+**Flairs:** upload the emoji in `assets/brand/emoji` under their file names, then choose **Halve It: set up user flairs** from the "…" menu. Create post flairs named "Official Game" and "User Creation"; daily posts and challenges get them automatically.
 
 **Reports:** "Report a problem" in the game sends a message to your community's modmail. Player challenges have "Report this challenge" instead: from the fourth player's report on, each reaches your mod queue.
 

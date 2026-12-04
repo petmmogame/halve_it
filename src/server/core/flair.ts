@@ -18,7 +18,6 @@ const FLAIRS: Record<Badge | 'developer', BadgeFlair> = {
   gold: { emoji: 'halve-gold', text: 'Winner', backgroundColor: '#f2b31f', textColor: 'dark' },
   silver: { emoji: 'halve-silver', text: '2nd place', backgroundColor: '#c3cde2', textColor: 'dark' },
   bronze: { emoji: 'halve-bronze', text: '3rd place', backgroundColor: '#d98446', textColor: 'dark' },
-  challenger: { emoji: 'halve-challenge', text: 'New challenger', backgroundColor: '#d02bb0', textColor: 'light' },
   creator: { emoji: 'halve-create', text: 'The creator', backgroundColor: '#0f9e8e', textColor: 'light' },
   /** The developer's own badge: the app never awards it; moderators assign it by hand. */
   developer: { emoji: 'halve-developer', text: 'Dev guy', backgroundColor: '#1a9be0', textColor: 'light' },
@@ -76,8 +75,6 @@ const badgeText = (badge: Badge, record: BadgeRecord, streak: number): string | 
       return record.silver ? FLAIRS.silver.text : null;
     case 'bronze':
       return record.bronze ? FLAIRS.bronze.text : null;
-    case 'challenger':
-      return record.challenged ? FLAIRS.challenger.text : null;
     case 'creator':
       return record.created ? FLAIRS.creator.text : null;
   }

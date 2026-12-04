@@ -4,7 +4,6 @@ import { BADGES, type Badge, type BadgesResponse } from '../../shared/api';
 import { getJson } from '../lib/api';
 import { journey } from '../lib/journey';
 import bronze from '../assets/badges/bronze.png';
-import challenge from '../assets/badges/challenge.png';
 import create from '../assets/badges/create.png';
 import gold from '../assets/badges/gold.png';
 import player from '../assets/badges/it.png';
@@ -20,7 +19,6 @@ const INFO: Record<Badge, { image: string; name: string; how: string }> = {
   gold: { image: gold, name: 'Winner', how: 'Finish a day 1st' },
   silver: { image: silver, name: '2nd place', how: 'Finish a day 2nd' },
   bronze: { image: bronze, name: '3rd place', how: 'Finish a day 3rd' },
-  challenger: { image: challenge, name: 'New challenger', how: 'Challenge a friend' },
   creator: { image: create, name: 'The creator', how: 'Post your shapes' },
 };
 

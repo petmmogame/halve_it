@@ -42,6 +42,8 @@ const keys = {
   flags: (postId: string) => `challenge:${postId}:flags`,
   /** Players who posted a challenge on a date (userId → '1'), so each may post one a day. */
   created: (date: string) => `created:${date}`,
+  /** Challenge posts by when they were posted (ms); entries are dropped once the challenge has ended. */
+  challenges: 'challenges',
   /** Set once a finished day's podium has been credited, so it is never credited twice. */
   podium: (date: string) => `podium:${date}`,
 };
@@ -130,6 +132,10 @@ export const saveCut = async (scope: Scope, userId: string, index: number, cut: 
   return stored;
 };
 
+/** Which of these days' official games the player has finished, in the same order. */
+export const finishedDays = (userId: string, dates: string[]): Promise<boolean[]> =>
+  Promise.all(dates.map(async (date) => Boolean(await redis.hGet(keys.results(dailyScope(date)), userId))));
+
 export const markShared = async (scope: Scope, userId: string, result: DayResult): Promise<void> => {
   await redis.hSet(keys.results(scope), { [userId]: JSON.stringify({ ...result, shared: true }) });
 };
@@ -181,7 +187,7 @@ export const buildResults = async (
   result: DayResult,
   user: { id: string; name: string } | null,
   currentDate: string
-): Promise<Omit<ResultsResponse, 'flairs' | 'newFlair'>> => {
+): Promise<Omit<ResultsResponse, 'flairs' | 'newFlair' | 'next'>> => {
   const board = keys.board(scope);
   const [players, sum, rank, leaders, streak, prefs] = await Promise.all([
     redis.zCard(board),
@@ -216,7 +222,6 @@ export const markJoined = async (userId: string): Promise<void> => {
 export type BadgeRecord = {
   played: boolean;
   perfect: boolean;
-  challenged: boolean;
   created: boolean;
   /** Days they finished first. */
   wins: number;
@@ -228,10 +233,9 @@ export type BadgeRecord = {
 };
 
 export const getBadgeRecord = async (userId: string): Promise<BadgeRecord> => {
-  const [played, perfect, challenged, created, wins, silver, bronze, wearing, seen] = await redis.hMGet(keys.user(userId), [
+  const [played, perfect, created, wins, silver, bronze, wearing, seen] = await redis.hMGet(keys.user(userId), [
     'played',
     'perfect',
-    'challenged',
     'created',
     'wins',
     'silver',
@@ -242,7 +246,6 @@ export const getBadgeRecord = async (userId: string): Promise<BadgeRecord> => {
   return {
     played: played === '1',
     perfect: perfect === '1',
-    challenged: challenged === '1',
     created: created === '1',
     wins: Number(wins) || 0,
     silver: silver === '1',
@@ -258,9 +261,9 @@ export const markBadgesSeen = async (userId: string, badges: Badge[]): Promise<v
   await keep(keys.user(userId));
 };
 
-/** Records that a player challenged a friend, or posted a challenge of their own. */
-export const markBadgeDeed = async (userId: string, deed: 'challenged' | 'created'): Promise<void> => {
-  await redis.hSet(keys.user(userId), { [deed]: '1' });
+/** Records that a player posted a challenge of their own. */
+export const markCreated = async (userId: string): Promise<void> => {
+  await redis.hSet(keys.user(userId), { created: '1' });
   await keep(keys.user(userId));
 };
 
@@ -307,6 +310,35 @@ export type Challenge = { creator: string; createdDate: string; shapes: Shape[] 
 export const saveChallenge = async (postId: string, challenge: Challenge): Promise<void> => {
   await redis.set(keys.challenge(postId), JSON.stringify(challenge));
   await keep(keys.challenge(postId));
+  const now = Date.now();
+  await redis.zAdd(keys.challenges, { member: postId, score: now });
+  await redis.zRemRangeByScore(keys.challenges, 0, now - RETENTION_SECONDS * 1000);
+  await keep(keys.challenges);
+};
+
+/** How many of the newest challenges are looked through for one the player can play. */
+const CHALLENGES_TO_SCAN = 50;
+
+/**
+ * The newest challenge, other than the post being viewed, that the player
+ * didn't make and hasn't finished. Logged-out players' results aren't saved,
+ * so for them only the post being viewed is ruled out.
+ */
+export const challengeToPlay = async (
+  user: { id: string; name: string } | null,
+  viewing: string | undefined
+): Promise<string | null> => {
+  const newest = await redis.zRange(keys.challenges, 0, CHALLENGES_TO_SCAN - 1, { by: 'rank', reverse: true });
+  const postIds = newest.map((entry) => entry.member).filter((postId) => postId !== viewing);
+  const finished = user
+    ? await Promise.all(postIds.map((postId) => redis.hGet(keys.results(challengeScope(postId)), user.id)))
+    : [];
+  for (const [i, postId] of postIds.entries()) {
+    if (finished[i]) continue;
+    const challenge = await getChallenge(postId);
+    if (challenge && challenge.creator !== user?.name) return postId;
+  }
+  return null;
 };
 
 /** A challenge, or null once it has ended (expired) or never existed. */
@@ -354,6 +386,7 @@ export const flagChallenge = async (postId: string, userId: string): Promise<num
 /** Forgets everything stored about a challenge, when its post is deleted. */
 export const forgetChallenge = async (postId: string): Promise<void> => {
   await redis.del(keys.challenge(postId), keys.flags(postId), ...scopeKeys(challengeScope(postId)));
+  await redis.zRem(keys.challenges, [postId]);
 };
 
 /* ---------------------------------------------------------------- */

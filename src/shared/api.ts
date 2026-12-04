@@ -96,6 +96,9 @@ ${splits}`;
 
 export type LeaderRow = { name: string; total: number };
 
+/** The game the result card offers next: an earlier official one, or another player's challenge. */
+export type NextGame = { kind: 'daily'; number: number; url: string } | { kind: 'challenge'; url: string };
+
 export type ResultsResponse = {
   result: DayResult;
   /** 1-based; null when the result was not saved (logged out). */
@@ -110,10 +113,16 @@ export type ResultsResponse = {
   flairs: BadgesResponse | null;
   /** Whether the player has earned a flair they haven't looked at yet. */
   newFlair: boolean;
+  /**
+   * The newest official game the player hasn't finished, else the newest player
+   * challenge they haven't; null when there's nothing left, so the card offers
+   * making a game instead.
+   */
+  next: NextGame | null;
 };
 
 /** Badges a player can earn and wear as their user flair in the subreddit, in the order they're shown. */
-export const BADGES = ['player', 'streak', 'perfect', 'gold', 'silver', 'bronze', 'challenger', 'creator'] as const;
+export const BADGES = ['player', 'streak', 'perfect', 'gold', 'silver', 'bronze', 'creator'] as const;
 export type Badge = (typeof BADGES)[number];
 
 export const isBadge = (value: unknown): value is Badge => BADGES.some((badge) => badge === value);

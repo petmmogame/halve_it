@@ -7,6 +7,7 @@ import {
   type ReportResponse,
   type ResultsResponse,
   SHAPES_PER_DAY,
+  puzzleNumber,
 } from '../../shared/api';
 import { type Cut, type Pt, type Shape, halvingCut, roundedShape } from '../../shared/geometry';
 import { shapesForDate } from '../../shared/shapes';
@@ -23,6 +24,7 @@ const fake = vi.hoisted(() => {
   const ranked = (key: string) => [...zset(key)].sort((a, b) => a[1] - b[1]);
   const redis = {
     hGet: async (key: string, field: string) => hash(key).get(field),
+    mGet: async (names: string[]) => names.map((name) => strings.get(name) ?? null),
     hMGet: async (key: string, fields: string[]) => fields.map((f) => hash(key).get(f) ?? null),
     hSet: async (key: string, values: Record<string, string>) => {
       for (const [f, v] of Object.entries(values)) hash(key).set(f, v);
@@ -44,10 +46,13 @@ const fake = vi.hoisted(() => {
       const at = ranked(key).findIndex(([name]) => name === member);
       return at < 0 ? undefined : at;
     },
-    zRange: async (key: string, start: number, stop: number) =>
-      ranked(key)
+    zRange: async (key: string, start: number, stop: number, options?: { reverse?: boolean }) =>
+      (options?.reverse ? ranked(key).reverse() : ranked(key))
         .slice(start, stop + 1)
         .map(([member, score]) => ({ member, score })),
+    zRem: async (key: string, members: string[]) => members.filter((m) => zset(key).delete(m)).length,
+    zRemRangeByScore: async (key: string, min: number, max: number) =>
+      ranked(key).filter(([member, score]) => score >= min && score <= max && zset(key).delete(member)).length,
     get: async (key: string) => strings.get(key),
     set: async (key: string, value: string, options?: { nx?: boolean }) => {
       if (options?.nx && strings.has(key)) return '';
@@ -81,6 +86,8 @@ const fake = vi.hoisted(() => {
   const reported: [string, string][] = [];
   /** User flair set by the app, in order: [username, text]. */
   const flairs: [string, string][] = [];
+  /** Post flair set by the app, in order: [post id, template id]. */
+  const postFlairs: [string, string][] = [];
   /** The request context; tests switch player or post by changing it. */
   const context: {
     userId: string;
@@ -100,12 +107,13 @@ const fake = vi.hoisted(() => {
     removed.length = 0;
     reported.length = 0;
     flairs.length = 0;
+    postFlairs.length = 0;
     Object.assign(context, { userId: 't2_player', username: undefined, postId: 't3_post', postData: { date: '2026-11-20' } });
     hashes.clear();
     sorted.clear();
     strings.clear();
   };
-  return { redis, clear, strings, merged, submitted, removed, reported, flairs, context };
+  return { redis, clear, strings, hashes, sorted, merged, submitted, removed, reported, flairs, postFlairs, context };
 });
 
 vi.mock('@devvit/web/server', () => ({
@@ -126,6 +134,15 @@ vi.mock('@devvit/web/server', () => ({
     setUserFlair: async (options: { username: string; text: string }) => {
       fake.flairs.push([options.username, options.text]);
     },
+    // The post flairs moderators made by hand, spaced and cased as typed.
+    getPostFlairTemplates: async () => [
+      { id: 'flair-official', text: 'Official Game ' },
+      { id: 'flair-creation', text: 'User Creation' },
+    ],
+    setPostFlair: async (options: { postId: string; flairTemplateId: string }) => {
+      fake.postFlairs.push([options.postId, options.flairTemplateId]);
+    },
+    submitComment: async () => ({ id: 't1_thread', distinguish: async () => {} }),
     // Real accounts are named p<number>; anything else (test players) doesn't exist.
     getUserByUsername: async (name: string) => (/^p\d+$/.test(name) ? { id: `t2_${name}` } : undefined),
     report: async (post: { id: string }, options: { reason: string }) => {
@@ -144,7 +161,7 @@ vi.mock('@devvit/web/server', () => ({
 }));
 
 const { api } = await import('./api');
-const { attachPreview } = await import('../core/post');
+const { attachPreview, ensureDailyPost } = await import('../core/post');
 const { creditPodium } = await import('../core/flair');
 
 const post = (path: string, body: unknown) =>
@@ -279,6 +296,82 @@ describe('the post preview', () => {
   });
 });
 
+describe('post flair', () => {
+  beforeEach(() => fake.clear());
+
+  it('flairs a new daily post as the official game', async () => {
+    await ensureDailyPost(DATE);
+
+    expect(fake.postFlairs).toEqual([['t3_challenge', 'flair-official']]);
+  });
+});
+
+describe('the next game on the result card', () => {
+  const TODAY = '2026-11-20';
+  beforeEach(() => {
+    fake.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
+    // Daily posts for the 18th to today; the 17th, the first day, was never posted here.
+    for (const date of ['2026-11-18', '2026-11-19', TODAY]) fake.strings.set(`post:${date}`, `t3_d${date.slice(-2)}`);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** Finishes the official game of `date`, returning the game the result card offers next. */
+  const finish = async (date: string, cuts?: Cut[]): Promise<ResultsResponse['next']> => {
+    Object.assign(fake.context, { postData: { date } });
+    const init: InitResponse = await (await api.request('/init')).json();
+    const made = cuts ?? init.shapes.map((shape, i) => halvingCut(shape, 0.4 + i, 47));
+    if (!cuts) {
+      for (const [i, cut] of made.entries()) expect((await post('/cut', { index: i, cut })).status).toBe(200);
+    }
+    const results: ResultsResponse = await (await post('/submit', { cuts: made })).json();
+    return results.next;
+  };
+  const game = (date: string) => ({
+    kind: 'daily',
+    number: puzzleNumber(date),
+    url: `https://www.reddit.com/r/halve_it_dev/comments/d${date.slice(-2)}/`,
+  });
+
+  it("offers yesterday's game after today's, then each earlier one, until none are left", async () => {
+    expect(await finish(TODAY)).toEqual(game('2026-11-19'));
+    expect(await finish('2026-11-19')).toEqual(game('2026-11-18'));
+    expect(await finish('2026-11-18')).toBeNull();
+  });
+
+  /** A challenge posted by `creator`, `at` ms into the epoch, so later ones are newer. */
+  const challenge = (postId: string, creator: string, at: number) => {
+    fake.strings.set(`challenge:${postId}`, JSON.stringify({ creator, createdDate: TODAY, shapes: shapesForDate(TODAY) }));
+    (fake.sorted.get('challenges') ?? fake.sorted.set('challenges', new Map()).get('challenges'))?.set(postId, at);
+  };
+
+  it("then offers the newest player challenge they didn't make and haven't played", async () => {
+    challenge('t3_older', 'someone', 1);
+    challenge('t3_played', 'other', 2);
+    fake.hashes.set('challenge:t3_played:results', new Map([['t2_player', '{}']]));
+    challenge('t3_mine', 'player', 3);
+    await finish(TODAY);
+    await finish('2026-11-19');
+
+    expect(await finish('2026-11-18')).toEqual({
+      kind: 'challenge',
+      url: 'https://www.reddit.com/r/halve_it_dev/comments/older/',
+    });
+  });
+
+  it("offers today's game first to someone catching up who hasn't played it", async () => {
+    expect(await finish('2026-11-19')).toEqual(game(TODAY));
+  });
+
+  it("offers a logged-out player the day before the one they played", async () => {
+    Object.assign(fake.context, { userId: '' });
+    const cuts = shapesForDate('2026-11-19').map((shape, i) => halvingCut(shape, 0.4 + i, 47));
+
+    expect(await finish('2026-11-19', cuts)).toEqual(game('2026-11-18'));
+  });
+});
+
 describe('player challenges', () => {
   beforeEach(() => fake.clear());
 
@@ -309,6 +402,16 @@ describe('player challenges', () => {
     const saved = JSON.parse(fake.strings.get('challenge:t3_challenge') ?? '{}');
     expect(saved.creator).toBe('player');
     expect(saved.shapes).toHaveLength(5);
+    expect(fake.postFlairs).toEqual([['t3_challenge', 'flair-creation']]);
+  });
+
+  it("is offered to other players once they've run out of official games", async () => {
+    expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
+    asPlayer(2);
+    await saveRound(45);
+    const results: ResultsResponse = await (await post('/submit', {})).json();
+
+    expect(results.next).toEqual({ kind: 'challenge', url: 'https://www.reddit.com/r/halve_it_dev/comments/challenge/' });
   });
 
   it('refuses a drawing too thin to cut fairly, naming the shape', async () => {
@@ -457,14 +560,9 @@ describe('badges', () => {
     await api.request('/badges');
     expect(await card()).toBe(false);
 
-    await post('/challenged', {});
+    // Playing the next day earns the streak badge, which they haven't seen yet.
+    await playDay('2026-11-21', 45);
     expect(await card()).toBe(true);
-  });
-
-  it('earns the challenger badge from copying a challenge link', async () => {
-    asPlayer(1);
-    expect((await post('/challenged', {})).status).toBe(200);
-    expect((await badges()).earned).toEqual([{ badge: 'challenger', text: 'New challenger' }]);
   });
 
   it('keeps a worn streak counting each day, and falls back to the player badge when it breaks', async () => {
