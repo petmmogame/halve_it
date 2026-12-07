@@ -108,7 +108,7 @@ npm run dev             # playtest on r/halve_it_dev (generates devvit.dev.json 
 - Outline sources need licences that allow this use, credited in `THIRD_PARTY_NOTICES.md` and the README. No brand logos, weapons, drugs, death or religious items.
 
 ### Player challenges
-- Players draw five shapes and post them as a challenge (`POST /api/challenge`), from their own account (`runAs: 'USER'` with `userGeneratedContent`). Every shape is rebuilt from its loops on the server with `drawingFromLoops`; one challenge per player per day; titles are automatic, so there is no player text.
+- Players draw five shapes and post them as a challenge (`POST /api/challenge`), from their own account (`runAs: 'USER'` with `userGeneratedContent`). Every shape is rebuilt from its loops on the server with `drawingFromLoops`; one challenge per player per day. The player gives each game a title (`cleanTitle`, up to `MAX_TITLE_LENGTH`), which leads the game card and the post title and is sent in `userGeneratedContent` for Reddit's safety checks.
 - A challenge post carries `postData.kind = 'challenge'`. Its results live under `challenge:<postId>` (daily ones under `day:<date>`), never touch streaks, and the challenge itself expires 30 days after posting. Reports (`POST /api/report`) count once per player; from the 4th on, each goes to the mod queue (`reddit.report`). The app never removes a challenge itself.
 
 ### Two subreddits

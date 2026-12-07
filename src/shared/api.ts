@@ -75,11 +75,30 @@ export type InitResponse = {
   challenge: ChallengeInfo | null;
 };
 
-export type ChallengeInfo = { creator: string };
+/** A player shown on a challenge card: their name and Reddit avatar (null when they have none). */
+export type Duelist = { name: string; avatar: string | null };
+
+export type ChallengeInfo = {
+  creator: string;
+  /** The title the creator gave their game; null for challenges posted before titles existed. */
+  title: string | null;
+  /** The creator's Reddit avatar; null when they have none. */
+  avatar: string | null;
+  /** Who holds the best score and what it is; null until someone has finished the challenge. */
+  leader: (Duelist & { total: number }) | null;
+  /** The player looking at the card, set against the leader; null when logged out. */
+  viewer: Duelist | null;
+};
 
 /** How a puzzle is named: "Halve It #7", or the challenge's creator. */
-export const puzzleTitle = (init: Pick<InitResponse, 'number' | 'challenge'>): string =>
-  init.challenge ? `Halve It challenge by ${init.challenge.creator}` : `Halve It #${init.number}`;
+export const puzzleTitle = (puzzle: {
+  number: number;
+  challenge: Pick<ChallengeInfo, 'creator' | 'title'> | null;
+}): string => {
+  if (!puzzle.challenge) return `Halve It #${puzzle.number}`;
+  const { creator, title } = puzzle.challenge;
+  return title ? `${title} · Halve It challenge by ${creator}` : `Halve It challenge by ${creator}`;
+};
 
 /** The score comment a player can post, posted from their account into the results thread. */
 export const scoreComment = (title: string, result: DayResult): string => {
@@ -119,6 +138,8 @@ export type ResultsResponse = {
    * making a game instead.
    */
   next: NextGame | null;
+  /** False once the player has posted their one game for today, so Create can say so before they draw. */
+  canCreate: boolean;
 };
 
 /** Badges a player can earn and wear as their user flair in the subreddit, in the order they're shown. */
@@ -160,7 +181,22 @@ export type SubmitRequest = { cuts: Cut[] };
 export type ApiError = { status: 'error'; message: string };
 
 /** A player's five drawn shapes, each the loops drawn for it on the board. */
-export type ChallengeRequest = { shapes: Pt[][][] };
+export type ChallengeRequest = { shapes: Pt[][][]; title: string };
+
+/** The longest title a player can give their game, so it fits the game card on a phone. */
+export const MAX_TITLE_LENGTH = 30;
+
+/**
+ * A game title as typed, tidied: spaces trimmed and runs of them (or line
+ * breaks) made single, control characters dropped. Null when nothing is left
+ * or it's longer than MAX_TITLE_LENGTH.
+ */
+export const cleanTitle = (typed: unknown): string | null => {
+  if (typeof typed !== 'string') return null;
+  // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+  const title = typed.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return title.length > 0 && [...title].length <= MAX_TITLE_LENGTH ? title : null;
+};
 export type ChallengeResponse = { url: string };
 
 /** Reporting a challenge; it is taken down once enough players have reported it. */

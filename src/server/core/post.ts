@@ -1,4 +1,4 @@
-import { context, reddit, redis } from '@devvit/web/server';
+import { type Post, context, reddit, redis } from '@devvit/web/server';
 import { isT3 } from '@devvit/web/shared';
 import { type NextGame, FIRST_DATE, addDays, isDateString, prettyDate, puzzleNumber, utcDate } from '../../shared/api';
 import { type Shape, roundedShape } from '../../shared/geometry';
@@ -8,6 +8,8 @@ import {
   challengeScope,
   challengeToPlay,
   dailyScope,
+  getSavedAvatar,
+  saveAvatar,
   forgetChallenge,
   getPuzzle,
   saveChallenge,
@@ -103,6 +105,28 @@ const flairPost = async (postId: string, kind: PostPuzzle['kind']): Promise<void
   }
 };
 
+/**
+ * Puts a new daily post in the community highlights and takes the earlier
+ * daily posts out, so only today's game sits at the top. Highlights moderators
+ * added by hand are left alone, and challenges are never highlighted. A daily
+ * post that couldn't be highlighted still plays, so a failure is only logged.
+ */
+const highlightDaily = async (post: Post, date: string): Promise<void> => {
+  try {
+    const subreddit = await reddit.getCurrentSubreddit();
+    const highlighted = (await subreddit.getHighlightedPosts()).map((h) => h.postId).filter((id) => id !== post.id);
+    // Only daily posts have a remembered date.
+    const dates = highlighted.length > 0 ? await redis.mGet(highlighted.map(postKeys.date)) : [];
+    for (const [i, postId] of highlighted.entries()) {
+      if (dates[i]) await (await reddit.getPostById(postId)).unhighlight();
+    }
+    // Ending when the next puzzle is posted (00:05 UTC) makes it a "Happening now" event.
+    await post.highlight({ highlightLabelType: 'EVENT', highlightUntil: new Date(`${addDays(date, 1)}T00:05:00Z`) });
+  } catch (error) {
+    console.error(`Could not highlight the daily post ${post.id}`, error);
+  }
+};
+
 /** How far back the result card looks for a game to catch up on: daily posts are remembered for 30 days. */
 const CATCH_UP_DAYS = 30;
 
@@ -162,6 +186,7 @@ export const ensureDailyPost = async (date: string): Promise<{ id: string; creat
     [postKeys.forDate(date), postKeys.date(post.id)].map((key) => redis.expire(key, RETENTION_SECONDS))
   );
   await flairPost(post.id, 'daily');
+  await highlightDaily(post, date);
   await resultsThread(post.id).catch((error: unknown) => {
     console.error('Could not start the results thread', error);
   });
@@ -182,24 +207,60 @@ export const attachPreview = async (postId: string, date: string): Promise<void>
 };
 
 /**
- * Posts a player's challenge from their account, only ever after they tap
- * "Post game". The title is fixed, so there's no player text to moderate.
+ * A player's Reddit avatar, or null when they have none or it can't be looked
+ * up. Saved for a day, so showing a challenge doesn't ask Reddit every time.
  */
-export const postChallenge = async (creator: string, shapes: Shape[], date: string): Promise<string> => {
+export const avatarOf = async (username: string): Promise<string | null> => {
+  const saved = await getSavedAvatar(username);
+  if (saved !== undefined) return saved;
+  try {
+    const user = await reddit.getUserByUsername(username);
+    const url = (await user?.getSnoovatarUrl()) ?? null;
+    // Only Reddit's own avatars come back; anyone else shows their initial.
+    if (!url) console.log(`u/${username} has no Reddit avatar to show`);
+    await saveAvatar(username, url);
+    return url;
+  } catch (error) {
+    // The card shows their initial instead, and the next view tries again.
+    console.error(`Could not look up the avatar of ${username}`, error);
+    return null;
+  }
+};
+
+/**
+ * Posts a player's challenge from their account, only ever after they tap
+ * "Post Game". The game's title is the player's own words, so it goes to
+ * Reddit's safety checks with the post.
+ */
+export const postChallenge = async (
+  creator: string,
+  gameTitle: string,
+  shapes: Shape[],
+  date: string
+): Promise<string> => {
   const [first] = shapes;
   if (!first) throw new Error(`A challenge by ${creator} has no shapes`);
-  const title = `Halve It challenge by u/${creator}`;
+  const title = `${gameTitle} · Halve It challenge by u/${creator}`;
+  const avatar = await avatarOf(creator);
   const post = await reddit.submitCustomPost({
     title,
     runAs: 'USER',
     // Lets Reddit's safety tools see what was posted on the player's behalf.
     userGeneratedContent: { text: title },
-    postData: { date, kind: 'challenge', creator, firstShape: JSON.stringify(roundedShape(first)) },
+    // The avatar rides on the post too, so the feed card shows it before the server answers.
+    postData: {
+      date,
+      kind: 'challenge',
+      creator,
+      title: gameTitle,
+      ...(avatar ? { avatar } : {}),
+      firstShape: JSON.stringify(roundedShape(first)),
+    },
     textFallback: {
       text: `${creator} drew five shapes for Halve It. Cut each one exactly in half. Open this post on new Reddit or the app to play.`,
     },
   });
-  await saveChallenge(post.id, { creator, createdDate: date, shapes });
+  await saveChallenge(post.id, { creator, title: gameTitle, createdDate: date, shapes });
   await flairPost(post.id, 'challenge');
   return post.url;
 };

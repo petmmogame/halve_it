@@ -88,6 +88,12 @@ const fake = vi.hoisted(() => {
   const flairs: [string, string][] = [];
   /** Post flair set by the app, in order: [post id, template id]. */
   const postFlairs: [string, string][] = [];
+  /** The community highlights, in order: post id → label. */
+  const highlights = new Map<string, string | undefined>();
+  /** When each highlight ends, if it was given an end: post id → ISO time. */
+  const highlightEnds = new Map<string, string>();
+  /** Usernames whose avatar was asked of Reddit, in order. */
+  const avatarLookups: string[] = [];
   /** The request context; tests switch player or post by changing it. */
   const context: {
     userId: string;
@@ -108,12 +114,15 @@ const fake = vi.hoisted(() => {
     reported.length = 0;
     flairs.length = 0;
     postFlairs.length = 0;
+    highlights.clear();
+    highlightEnds.clear();
+    avatarLookups.length = 0;
     Object.assign(context, { userId: 't2_player', username: undefined, postId: 't3_post', postData: { date: '2026-11-20' } });
     hashes.clear();
     sorted.clear();
     strings.clear();
   };
-  return { redis, clear, strings, hashes, sorted, merged, submitted, removed, reported, flairs, postFlairs, context };
+  return { redis, clear, strings, hashes, sorted, merged, submitted, removed, reported, flairs, postFlairs, highlights, highlightEnds, avatarLookups, context };
 });
 
 vi.mock('@devvit/web/server', () => ({
@@ -123,8 +132,18 @@ vi.mock('@devvit/web/server', () => ({
     getCurrentUsername: async () => 'player',
     submitCustomPost: async (options: Record<string, unknown>) => {
       fake.submitted.push(options);
-      return { id: 't3_challenge', url: 'https://www.reddit.com/r/halve_it_dev/comments/challenge/' };
+      return {
+        id: 't3_challenge',
+        url: 'https://www.reddit.com/r/halve_it_dev/comments/challenge/',
+        highlight: async (options?: { highlightLabelType?: string; highlightUntil?: Date }) => {
+          fake.highlights.set('t3_challenge', options?.highlightLabelType);
+          if (options?.highlightUntil) fake.highlightEnds.set('t3_challenge', options.highlightUntil.toISOString());
+        },
+      };
     },
+    getCurrentSubreddit: async () => ({
+      getHighlightedPosts: async () => [...fake.highlights.keys()].map((postId) => ({ postId })),
+    }),
     // The badge templates "set up badge flairs" makes, one per emoji.
     getUserFlairTemplates: async () =>
       ['it', 'streak', 'perfect', 'gold', 'silver', 'bronze', 'challenge', 'create'].map((emoji) => ({
@@ -144,7 +163,17 @@ vi.mock('@devvit/web/server', () => ({
     },
     submitComment: async () => ({ id: 't1_thread', distinguish: async () => {} }),
     // Real accounts are named p<number>; anything else (test players) doesn't exist.
-    getUserByUsername: async (name: string) => (/^p\d+$/.test(name) ? { id: `t2_${name}` } : undefined),
+    getUserByUsername: async (name: string) =>
+      /^p\d+$/.test(name)
+        ? {
+            id: `t2_${name}`,
+            getSnoovatarUrl: async () => {
+              fake.avatarLookups.push(name);
+              // p9 is a player who never set up a Reddit avatar.
+              return name === 'p9' ? undefined : `https://i.redd.it/avatar-${name}.png`;
+            },
+          }
+        : undefined,
     report: async (post: { id: string }, options: { reason: string }) => {
       fake.reported.push([post.id, options.reason]);
     },
@@ -155,6 +184,9 @@ vi.mock('@devvit/web/server', () => ({
       },
       remove: async () => {
         fake.removed.push(id);
+      },
+      unhighlight: async () => {
+        fake.highlights.delete(id);
       },
     }),
   },
@@ -306,6 +338,29 @@ describe('post flair', () => {
   });
 });
 
+describe('community highlights', () => {
+  beforeEach(() => fake.clear());
+
+  it("swaps yesterday's daily post for the new one, leaving moderators' own highlights", async () => {
+    fake.highlights.set('t3_rules', 'ANNOUNCEMENT');
+    fake.highlights.set('t3_yesterday', 'EVENT');
+    fake.strings.set('post-date:t3_yesterday', '2026-11-19');
+
+    await ensureDailyPost(DATE);
+
+    expect([...fake.highlights]).toEqual([
+      ['t3_rules', 'ANNOUNCEMENT'],
+      ['t3_challenge', 'EVENT'],
+    ]);
+  });
+
+  it("ends the highlight when the next day's puzzle is posted", async () => {
+    await ensureDailyPost(DATE);
+
+    expect(fake.highlightEnds.get('t3_challenge')).toBe('2026-11-21T00:05:00.000Z');
+  });
+});
+
 describe('the next game on the result card', () => {
   const TODAY = '2026-11-20';
   beforeEach(() => {
@@ -384,29 +439,46 @@ describe('player challenges', () => {
   // Each shape is a list of loops; most here are one loop, one is two overlapping.
   const drawings = [[loop(30, 20)], [loop(25, 25), loop(18, 30)], [loop(32, 16)], [loop(20, 28)], [loop(28, 22)]];
 
+  const TITLE = 'Spiky Things';
+
   const onChallenge = () => {
     Object.assign(fake.context, { postId: 't3_challenge', postData: { date: '2026-11-24', kind: 'challenge' } });
   };
   const asPlayer = (n: number) => Object.assign(fake.context, { userId: `t2_p${n}`, username: `p${n}` });
 
   it('posts five fair drawings as a challenge from the player', async () => {
-    const res = await post('/challenge', { shapes: drawings });
+    const res = await post('/challenge', { shapes: drawings, title: TITLE });
     const body: ChallengeResponse = await res.json();
 
     expect(res.status).toBe(200);
     expect(body.url).toContain('/comments/challenge');
     const sent = fake.submitted[0];
     expect(sent?.runAs).toBe('USER');
-    expect(sent?.title).toBe('Halve It challenge by u/player');
-    expect(sent?.userGeneratedContent).toEqual({ text: 'Halve It challenge by u/player' });
+    expect(sent?.title).toBe('Spiky Things · Halve It challenge by u/player');
+    // The player's title goes to Reddit's safety checks along with the post.
+    expect(sent?.userGeneratedContent).toEqual({ text: 'Spiky Things · Halve It challenge by u/player' });
+    expect(sent?.postData).toMatchObject({ creator: 'player', title: 'Spiky Things' });
     const saved = JSON.parse(fake.strings.get('challenge:t3_challenge') ?? '{}');
     expect(saved.creator).toBe('player');
+    expect(saved.title).toBe('Spiky Things');
     expect(saved.shapes).toHaveLength(5);
     expect(fake.postFlairs).toEqual([['t3_challenge', 'flair-creation']]);
+    expect(fake.highlights.size).toBe(0);
+  });
+
+  it("tells the result card once the player has posted today's game, so Create can say so up front", async () => {
+    await saveRound(45);
+    const played: ResultsResponse = await (await post('/submit', {})).json();
+    expect(played.canCreate).toBe(true);
+
+    expect((await post('/challenge', { shapes: drawings, title: TITLE })).status).toBe(200);
+    const init: InitResponse = await (await api.request('/init')).json();
+
+    expect(init.results?.canCreate).toBe(false);
   });
 
   it("is offered to other players once they've run out of official games", async () => {
-    expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
+    expect((await post('/challenge', { shapes: drawings, title: TITLE })).status).toBe(200);
     asPlayer(2);
     await saveRound(45);
     const results: ResultsResponse = await (await post('/submit', {})).json();
@@ -419,7 +491,7 @@ describe('player challenges', () => {
       const t = (i / 90) * Math.PI * 2;
       return [50 + Math.cos(t) * 40, 50 + Math.sin(t) * 2];
     });
-    const res = await post('/challenge', { shapes: [drawings[0], [sliver], ...drawings.slice(2)] });
+    const res = await post('/challenge', { title: TITLE, shapes: [drawings[0], [sliver], ...drawings.slice(2)] });
 
     expect(res.status).toBe(400);
     expect((await res.json()).message).toBe('Shape 2 is too thin in places to cut fairly. Redraw it.');
@@ -428,7 +500,7 @@ describe('player challenges', () => {
 
   it('says when a drawing could not be read, rather than calling it too small', async () => {
     const line: Pt[] = [[10, 10], [90, 90]];
-    const res = await post('/challenge', { shapes: [drawings[0], drawings[1], [loop(32, 16), line], ...drawings.slice(3)] });
+    const res = await post('/challenge', { title: TITLE, shapes: [drawings[0], drawings[1], [loop(32, 16), line], ...drawings.slice(3)] });
 
     expect(res.status).toBe(400);
     expect((await res.json()).message).toBe('Shape 3 couldn’t be read. Redraw it.');
@@ -436,24 +508,24 @@ describe('player challenges', () => {
   });
 
   it('earns the creator badge by posting a challenge', async () => {
-    expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
+    expect((await post('/challenge', { shapes: drawings, title: TITLE })).status).toBe(200);
     const badges: BadgesResponse = await (await api.request('/badges')).json();
     expect(badges.earned).toEqual([{ badge: 'creator', text: 'The creator' }]);
   });
 
   it('lets each player post one challenge a day', async () => {
-    expect((await post('/challenge', { shapes: drawings })).status).toBe(200);
-    const again = await post('/challenge', { shapes: drawings });
+    expect((await post('/challenge', { shapes: drawings, title: TITLE })).status).toBe(200);
+    const again = await post('/challenge', { shapes: drawings, title: TITLE });
 
     expect(again.status).toBe(429);
     expect(fake.submitted).toHaveLength(1);
   });
 
   it('plays a challenge on its own leaderboard, without touching the streak', async () => {
-    await post('/challenge', { shapes: drawings });
+    await post('/challenge', { shapes: drawings, title: TITLE });
     onChallenge();
     const init: InitResponse = await (await api.request('/init')).json();
-    expect(init.challenge).toEqual({ creator: 'player' });
+    expect(init.challenge).toMatchObject({ creator: 'player', title: 'Spiky Things', avatar: null, leader: null });
 
     for (const [i, shape] of init.shapes.entries()) {
       expect((await post('/cut', { index: i, cut: halvingCut(shape, 0.5 + i, 48) })).status).toBe(200);
@@ -464,6 +536,66 @@ describe('player challenges', () => {
     expect(results.result.total).toBeCloseTo(10, 0);
     expect(await fake.redis.zCard('day:2026-11-20:board')).toBe(0);
     expect(await fake.redis.hGet('user:t2_player', 'streak')).toBeUndefined();
+  });
+
+  it("shows the creator's Reddit avatar, saved on the post and with the challenge", async () => {
+    asPlayer(1);
+    expect((await post('/challenge', { shapes: drawings, title: TITLE })).status).toBe(200);
+    onChallenge();
+    const init: InitResponse = await (await api.request('/init')).json();
+
+    expect(fake.submitted[0]?.postData).toMatchObject({ avatar: 'https://i.redd.it/avatar-p1.png' });
+    expect(init.challenge).toMatchObject({ creator: 'p1', title: 'Spiky Things', avatar: 'https://i.redd.it/avatar-p1.png' });
+  });
+
+  it("asks Reddit for a creator's avatar once, then reuses it, even when they have none", async () => {
+    asPlayer(9);
+    expect((await post('/challenge', { shapes: drawings, title: TITLE })).status).toBe(200);
+    onChallenge();
+    const first: InitResponse = await (await api.request('/init')).json();
+    const again: InitResponse = await (await api.request('/init')).json();
+
+    expect(first.challenge?.avatar).toBeNull();
+    expect(again.challenge?.avatar).toBeNull();
+    expect(fake.avatarLookups).toEqual(['p9']);
+  });
+
+  it('tidies the title: spaces trimmed, line breaks and runs of spaces made single', async () => {
+    expect((await post('/challenge', { shapes: drawings, title: '  Spiky\n\t  Things ' })).status).toBe(200);
+
+    expect(fake.submitted[0]?.title).toBe('Spiky Things · Halve It challenge by u/player');
+  });
+
+  it('refuses a game with no title, or one too long for the card, before using up the day', async () => {
+    for (const title of [undefined, '   ', 'x'.repeat(31)]) {
+      const res = await post('/challenge', { shapes: drawings, title });
+      expect(res.status).toBe(400);
+      expect((await res.json()).message).toBe('Give your game a title of up to 30 characters.');
+    }
+    expect(fake.submitted).toHaveLength(0);
+    expect((await post('/challenge', { shapes: drawings, title: 'x'.repeat(30) })).status).toBe(200);
+  });
+
+  it('turns into a face-off once someone has finished: the viewer against the best score', async () => {
+    expect((await post('/challenge', { shapes: drawings, title: TITLE })).status).toBe(200);
+    onChallenge();
+    asPlayer(2);
+    const fresh: InitResponse = await (await api.request('/init')).json();
+    expect(fresh.challenge?.leader).toBeNull();
+
+    for (const [i, shape] of fresh.shapes.entries()) {
+      expect((await post('/cut', { index: i, cut: halvingCut(shape, 0.5 + i, 46) })).status).toBe(200);
+    }
+    const played: ResultsResponse = await (await post('/submit', {})).json();
+    asPlayer(3);
+    const init: InitResponse = await (await api.request('/init')).json();
+
+    expect(init.challenge?.leader).toEqual({
+      name: 'p2',
+      total: Math.round(played.result.total * 10) / 10,
+      avatar: 'https://i.redd.it/avatar-p2.png',
+    });
+    expect(init.challenge?.viewer).toEqual({ name: 'p3', avatar: 'https://i.redd.it/avatar-p3.png' });
   });
 
   it('says a challenge has ended once its shapes have expired', async () => {

@@ -49,12 +49,12 @@ Every day brings five shapes you'll recognise, from a library of over 500: anima
 - **Post score as comment** posts your score **from your own account** as a reply in the pinned results thread on the post, with a coloured square for each shape. It only happens when you tap the button.
 - **Play Halve It #N** takes you to the newest daily game you haven't finished. After that, **Play a player's game** opens an unplayed challenge, then **Create your own game**.
 - **Join the community** to get tomorrow's shapes in your feed.
-- **User Flairs** (top of the card) can be worn in the community: your streak, a perfect cut, daily wins, 2nd and 3rd places and making a challenge. Your flair only changes when you tap one; a worn streak or win count then keeps itself up to date.
+- **User Flairs** (top of the card) can be worn in the community: your streak, a perfect cut, daily wins, 2nd and 3rd places and making a challenge. Your flair only changes when you tap one.
 - **Report a problem** opens a message to the community's moderators.
 
 ## Make your own challenge
 
-Tap **Create** on the result card and draw five shapes of your own: drag loops on the mat (overlaps merge, crossings are fine), and each shape is checked so it can be cut fairly. **Post game** posts your challenge **from your own account** as "Halve It challenge by u/yourname", with its own leaderboard. One challenge a day; challenges end after 30 days.
+Tap **Create** on the result card and draw five shapes of your own: drag loops on the mat, and each shape is checked so it can be cut fairly. **Post Game** asks for a title (up to 30 characters), then posts your challenge **from your own account** as "Your Title · Halve It challenge by u/yourname", with its own leaderboard. One challenge a day; challenges end after 30 days.
 
 If a challenge is inappropriate, tap **Report this challenge**. After more than three players report it, it goes to the community's moderators.
 
@@ -66,9 +66,9 @@ A new puzzle is posted every day at **00:05 UTC**. Play on consecutive days to b
 
 **Installing:** add Halve It to your community from its app page. Installing (or updating) posts today's puzzle straight away, and a new one follows every day at 00:05 UTC, with no settings to configure.
 
-**Each daily post** gets a pinned comment, "Share your Halve It results here!"; players' score comments reply to it.
+**Each daily post** replaces yesterday's in community highlights and gets a pinned comment, "Share your Halve It results here!", for score comments.
 
-**If a day's post is missing** or was deleted, choose **Halve It: post today's puzzle** from the subreddit's "…" menu. Only moderators see it; it never posts duplicates.
+**If a day's post is missing** or was deleted, choose **Halve It: post today's puzzle** from the subreddit's "…" menu. Only moderators see it; it never duplicates.
 
 **Flairs:** upload the emoji in `assets/brand/emoji` under their file names, then choose **Halve It: set up user flairs** from the "…" menu. Create post flairs named "Official Game" and "User Creation"; daily posts and challenges get them automatically.
 

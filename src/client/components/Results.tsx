@@ -48,6 +48,26 @@ const SHARE_LABELS: Record<ShareState, string> = {
 const nextLabel = (next: NextGame | null): string =>
   !next ? 'Create your own game' : next.kind === 'daily' ? `Play Halve It #${next.number}` : "Play a player's game";
 
+/** Says a player has already posted their one game today, before they start drawing another. */
+const OneGameSheet = ({ onClose }: { onClose: () => void }) => (
+  <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet" role="dialog" aria-labelledby="one-game-title" onClick={(e) => e.stopPropagation()}>
+      <header className="sheet-head">
+        <h2 id="one-game-title">One Game a Day</h2>
+        <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
+      </header>
+      <p className="caption sheet-note">
+        You&rsquo;ve already posted a game today. Come back tomorrow to make another!
+      </p>
+      <button type="button" className="cta" onClick={onClose}>
+        Got it
+      </button>
+    </div>
+  </div>
+);
+
 /** How many leaderboard rows fit on the card without scrolling. */
 const TOP_ROWS = 3;
 
@@ -114,9 +134,15 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
   };
 
   const { next } = data;
+  // Players who've posted today's game hear so now, not after drawing five shapes.
+  const [limitShown, setLimitShown] = useState(false);
+  const create = (e: MouseEvent) => {
+    if (data.canCreate) onCreate(e);
+    else setLimitShown(true);
+  };
   // With nothing left to play, the main button makes a game instead.
   const playNext = (e: MouseEvent) => {
-    if (!next) return onCreate(e);
+    if (!next) return create(e);
     journey.interaction(next.kind === 'daily' ? 'catch_up_opened' : 'player_game_opened');
     navigateTo(next.url);
   };
@@ -240,7 +266,7 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
           )}
         </div>
         {loggedIn && next && (
-          <button className="join create-row" onClick={onCreate}>
+          <button className="join create-row" onClick={create}>
             <span>Create your own shapes and let others play it!</span>
             <strong>Create</strong>
           </button>
@@ -248,7 +274,9 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
         {loggedIn && !joined && (
           <button className="join" disabled={joining} onClick={() => void join()}>
             <span>Get tomorrow&rsquo;s shapes in your feed</span>
-            <strong>Join r/{context.subredditName}</strong>
+            <strong>
+              Join <span className="sub-name">r/{context.subredditName}</span>
+            </strong>
           </button>
         )}
         <p className="next">
@@ -264,6 +292,7 @@ export const Results = ({ init, shapes, data, celebrate = false, onCreate }: Res
           )}
         </p>
       </footer>
+      {limitShown && <OneGameSheet onClose={() => setLimitShown(false)} />}
       {showFlairs && <BadgeSheet badges={flairs} onChange={setFlairs} onClose={() => setShowFlairs(false)} />}
       {podium && (
         <>

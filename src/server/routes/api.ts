@@ -11,7 +11,9 @@ import {
   type InitResponse,
   type ReportResponse,
   type ResultsResponse,
+  MAX_TITLE_LENGTH,
   SHAPES_PER_DAY,
+  cleanTitle,
   isBadge,
   puzzleNumber,
   puzzleTitle,
@@ -28,7 +30,7 @@ import {
 import { type Pt, type Shape, cutShare, isCut } from '../../shared/geometry';
 import { shapeLabel } from '../../shared/outlines';
 import { getBadges, getBadgesForCard, refreshWornBadge, wearBadge } from '../core/flair';
-import { forgetThread, nextGame, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
+import { avatarOf, forgetThread, nextGame, postChallenge, postPuzzle, resultsThread, today } from '../core/post';
 import {
   type Scope,
   buildResults,
@@ -40,10 +42,12 @@ import {
   getResult,
   finishedDays,
   getStreak,
+  leaderOf,
   markBadgesSeen,
   markCreated,
   markJoined,
   markShared,
+  postedChallengeOn,
   playerCount,
   releaseDailyChallenge,
   saveCut,
@@ -72,19 +76,23 @@ const finishedFor =
   async (dates: string[]): Promise<boolean[]> =>
     user ? finishedDays(user.id, dates) : dates.map((date) => !puzzle.challenge && date >= puzzle.date);
 
-/** The result card, with the player's flairs, whether a new one is waiting, and the game to play next. */
+/**
+ * The result card, with the player's flairs, whether a new one is waiting, the
+ * game to play next, and whether they can still post a game today.
+ */
 const resultsCard = async (
   puzzle: Puzzle,
   result: DayResult,
   user: { id: string; name: string } | null,
   now: string
 ): Promise<ResultsResponse> => {
-  const [card, badges, next] = await Promise.all([
+  const [card, badges, next, posted] = await Promise.all([
     buildResults(puzzle.scope, result, user, now),
     user ? getBadgesForCard(user, now) : { flairs: null, newFlair: false },
     nextGame(now, finishedFor(puzzle, user), user),
+    user ? postedChallengeOn(user.id, now) : false,
   ]);
-  return { ...card, ...badges, next };
+  return { ...card, ...badges, next, canCreate: !posted };
 };
 
 /** Scores cuts on the server so the leaderboard can't be fed made-up numbers. */
@@ -111,7 +119,7 @@ type Puzzle = {
   number: number;
   /** Today's daily puzzle: playing it counts towards the streak. */
   live: boolean;
-  challenge: ChallengeInfo | null;
+  challenge: Pick<ChallengeInfo, 'creator' | 'title'> | null;
 };
 
 const ENDED = 'This challenge has ended. Challenges last 30 days.';
@@ -138,7 +146,29 @@ const loadPuzzle = async (now: string): Promise<Puzzle | null> => {
     date: challenge.createdDate,
     number: puzzleNumber(challenge.createdDate),
     live: false,
-    challenge: { creator: challenge.creator },
+    challenge: { creator: challenge.creator, title: challenge.title },
+  };
+};
+
+/**
+ * What a challenge's card shows: its creator, and once someone has finished it,
+ * the player looking at it against whoever holds the best score.
+ */
+const challengeCard = async (
+  challenge: Pick<ChallengeInfo, 'creator' | 'title'>,
+  scope: Scope,
+  user: { name: string } | null
+): Promise<ChallengeInfo> => {
+  const [avatar, top, viewerAvatar] = await Promise.all([
+    avatarOf(challenge.creator),
+    leaderOf(scope),
+    user ? avatarOf(user.name) : null,
+  ]);
+  return {
+    ...challenge,
+    avatar,
+    leader: top && { ...top, avatar: await avatarOf(top.name) },
+    viewer: user && { name: user.name, avatar: viewerAvatar },
   };
 };
 
@@ -148,11 +178,12 @@ api.get('/init', async (c) => {
   if (!puzzle) return c.json(fail(ENDED), 410);
   const { scope, shapes } = puzzle;
   const user = await currentUser();
-  const [result, progress, streak, players] = await Promise.all([
+  const [result, progress, streak, players, challenge] = await Promise.all([
     user ? getResult(scope, user.id) : null,
     user ? getProgress(scope, user.id) : [],
     user ? getStreak(user.id, now) : 0,
     playerCount(scope),
+    puzzle.challenge ? challengeCard(puzzle.challenge, scope, user) : null,
   ]);
   return c.json<InitResponse>({
     date: puzzle.date,
@@ -166,7 +197,7 @@ api.get('/init', async (c) => {
     streak,
     players,
     results: user && result ? await resultsCard(puzzle, result, user, now) : null,
-    challenge: puzzle.challenge,
+    challenge,
   });
 });
 
@@ -354,7 +385,9 @@ const readLoops = (value: unknown): Pt[][] | null => {
 api.post('/challenge', async (c) => {
   const user = await currentUser();
   if (!user) return c.json(fail('Log in to post a challenge.'), 401);
-  const body = await c.req.json<{ shapes?: unknown }>().catch(() => ({ shapes: undefined }));
+  const body = await c.req.json<{ shapes?: unknown; title?: unknown }>().catch(() => ({ shapes: undefined, title: undefined }));
+  const title = cleanTitle(body.title);
+  if (!title) return c.json(fail(`Give your game a title of up to ${MAX_TITLE_LENGTH} characters.`), 400);
   const drawn = body.shapes;
   if (!Array.isArray(drawn) || drawn.length !== SHAPES_PER_CHALLENGE) {
     return c.json(fail(`Draw all ${SHAPES_PER_CHALLENGE} shapes first.`), 400);
@@ -373,7 +406,7 @@ api.post('/challenge', async (c) => {
     return c.json(fail("You've already posted a challenge today. Come back tomorrow!"), 429);
   }
   try {
-    const url = await postChallenge(user.name, shapes, date);
+    const url = await postChallenge(user.name, title, shapes, date);
     await markCreated(user.id);
     return c.json<ChallengeResponse>({ url });
   } catch (error) {

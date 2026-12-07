@@ -44,6 +44,8 @@ const keys = {
   created: (date: string) => `created:${date}`,
   /** Challenge posts by when they were posted (ms); entries are dropped once the challenge has ended. */
   challenges: 'challenges',
+  /** A player's Reddit avatar URL as last looked up, or NO_AVATAR. */
+  avatar: (username: string) => `avatar:${username}`,
   /** Set once a finished day's podium has been credited, so it is never credited twice. */
   podium: (date: string) => `podium:${date}`,
 };
@@ -142,6 +144,13 @@ export const markShared = async (scope: Scope, userId: string, result: DayResult
 
 export const playerCount = (scope: Scope): Promise<number> => redis.zCard(keys.board(scope));
 
+/** Who holds the lowest total on a puzzle's leaderboard, or null before anyone has finished it. */
+export const leaderOf = async (scope: Scope): Promise<{ name: string; total: number } | null> => {
+  const [first] = await redis.zRange(keys.board(scope), 0, 0, { by: 'rank' });
+  return first ? { name: first.member, total: first.score / 10 } : null;
+};
+
+
 /** Current streak as of \`currentDate\`; a streak survives until a full day is missed. */
 export const getStreak = async (userId: string, currentDate: string): Promise<number> => {
   const [last, streak] = await redis.hMGet(keys.user(userId), ['last', 'streak']);
@@ -187,7 +196,7 @@ export const buildResults = async (
   result: DayResult,
   user: { id: string; name: string } | null,
   currentDate: string
-): Promise<Omit<ResultsResponse, 'flairs' | 'newFlair' | 'next'>> => {
+): Promise<Omit<ResultsResponse, 'flairs' | 'newFlair' | 'next' | 'canCreate'>> => {
   const board = keys.board(scope);
   const [players, sum, rank, leaders, streak, prefs] = await Promise.all([
     redis.zCard(board),
@@ -304,7 +313,7 @@ export const recordPlace = async (userId: string, place: Place): Promise<void> =
 /* Player-made challenges                                            */
 /* ---------------------------------------------------------------- */
 
-export type Challenge = { creator: string; createdDate: string; shapes: Shape[] };
+export type Challenge = { creator: string; title: string | null; createdDate: string; shapes: Shape[] };
 
 /** Stores a challenge. It ends 30 days after it was posted: playing it doesn't extend that. */
 export const saveChallenge = async (postId: string, challenge: Challenge): Promise<void> => {
@@ -314,6 +323,22 @@ export const saveChallenge = async (postId: string, challenge: Challenge): Promi
   await redis.zAdd(keys.challenges, { member: postId, score: now });
   await redis.zRemRangeByScore(keys.challenges, 0, now - RETENTION_SECONDS * 1000);
   await keep(keys.challenges);
+};
+
+/** Saved in place of a URL for players with no Reddit avatar, so they aren't looked up on every view. */
+const NO_AVATAR = 'none';
+/** Players change their avatars, so a looked-up one is kept for a day. */
+const AVATAR_SECONDS = 60 * 60 * 24;
+
+/** A player's saved avatar: a URL, null for none, or undefined when it hasn't been looked up lately. */
+export const getSavedAvatar = async (username: string): Promise<string | null | undefined> => {
+  const saved = await redis.get(keys.avatar(username));
+  return saved === undefined ? undefined : saved === NO_AVATAR ? null : saved;
+};
+
+export const saveAvatar = async (username: string, url: string | null): Promise<void> => {
+  await redis.set(keys.avatar(username), url ?? NO_AVATAR);
+  await redis.expire(keys.avatar(username), AVATAR_SECONDS);
 };
 
 /** How many of the newest challenges are looked through for one the player can play. */
@@ -346,16 +371,21 @@ export const getChallenge = async (postId: string): Promise<Challenge | null> =>
   const raw = await redis.get(keys.challenge(postId));
   if (!raw) return null;
   try {
-    const parsed: { creator?: unknown; createdDate?: unknown; shapes?: unknown } = JSON.parse(raw);
-    const { creator, createdDate, shapes } = parsed;
+    const parsed: { creator?: unknown; title?: unknown; createdDate?: unknown; shapes?: unknown } = JSON.parse(raw);
+    const { creator, title, createdDate, shapes } = parsed;
     if (typeof creator !== 'string' || typeof createdDate !== 'string' || !Array.isArray(shapes)) return null;
     if (!shapes.every(isShape)) return null;
-    return { creator, createdDate, shapes };
+    // Challenges posted before titles existed have none.
+    return { creator, title: typeof title === 'string' ? title : null, createdDate, shapes };
   } catch (error) {
     console.error(`Unreadable challenge ${postId}`, error);
     return null;
   }
 };
+
+/** Whether a player has already posted their one challenge for a date. */
+export const postedChallengeOn = async (userId: string, date: string): Promise<boolean> =>
+  (await redis.hGet(keys.created(date), userId)) === '1';
 
 /**
  * Claims a player's one challenge for the day. Returns false if they already

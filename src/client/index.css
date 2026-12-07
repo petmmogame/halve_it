@@ -608,6 +608,61 @@ button:focus-visible {
    Buttons
    ====================================================================== */
 
+/* The title sheet's field: the game's name as it's typed, with a count of what's left. */
+.title-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 5px 14px;
+  border-radius: 14px;
+  background: rgb(8 10 40 / 0.55);
+  box-shadow: inset 0 0 0 1px var(--surface-line);
+}
+
+.title-field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--act-top);
+}
+
+.title-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 700 17px var(--display);
+}
+
+.title-field input::placeholder {
+  color: rgb(201 207 250 / 0.55);
+}
+
+.title-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet .cta {
+  max-width: none;
+}
+
+/* Every button's words start with a capital. */
+.cta,
+.paper-btn,
+.join strong,
+.flairs-btn {
+  text-transform: capitalize;
+}
+
+/* A subreddit's name keeps Reddit's own lowercase "r/". */
+.sub-name {
+  text-transform: none;
+}
+
 .cta,
 .paper-btn {
   position: relative;
@@ -835,6 +890,364 @@ button:focus-visible {
 
 .next strong {
   color: var(--text);
+}
+
+/* ======================================================================
+   Challenge splash: a player's game in the feed, led by who made it
+   ====================================================================== */
+
+.challenge-splash {
+  max-width: 680px;
+}
+
+/* Wide posts: details on the left, the creator's first shape on a square mat on the right. */
+.challenge-card {
+  margin: auto 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  padding: 18px;
+}
+
+/* Square, as wide as its column allows without outgrowing the card's height. */
+.challenge-card .demo-wrap {
+  width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  justify-self: end;
+}
+
+/* Pill and title at the mat's top edge, then the creator or the face-off. */
+.challenge-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 22px;
+  padding: 4px 0;
+}
+
+.challenge-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* The creator's own title for their game, the biggest words on the card. */
+.game-title {
+  color: #fff;
+  font: 800 34px/1.05 var(--display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
+}
+
+.play-pill {
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--reward-a), var(--reward-b));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    0 0 16px var(--reward-glow);
+  color: #fff;
+  font: 800 12px/1.2 var(--display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.creator {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.creator p {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* A dark gap, then a magenta ring and glow, round the avatar. */
+.creator-avatar {
+  flex: none;
+  width: 80px;
+  height: 80px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #4a4fc4, #171c5c);
+  box-shadow:
+    0 0 0 3px #10144a,
+    0 0 0 5px var(--reward-a),
+    0 0 22px var(--reward-glow);
+  color: #fff;
+  font: 800 34px/1 var(--display);
+}
+
+/* Reddit avatars are full-body portraits; frame the head. */
+.creator-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+
+.creator-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.creator-name {
+  overflow: hidden;
+  color: #fff;
+  font: 800 30px/1.15 var(--display);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Once someone has finished a player's game: you against the best score. */
+/* You at one edge, the record holder at the other, VS and the score to beat between. */
+.versus {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.vs-middle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.duelist {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.duelist .creator-avatar {
+  width: 60px;
+  height: 60px;
+  font-size: 26px;
+}
+
+.duelist figcaption {
+  max-width: 100%;
+  overflow: hidden;
+  color: #fff;
+  font: 800 13px/1.2 var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The record holder's trophy sits on the top-right of their ring, on a dark disc. */
+.leader-face {
+  position: relative;
+  display: grid;
+}
+
+.leader-face .trophy {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #10144a;
+  box-shadow: 0 0 0 2px #f4c542, 0 0 12px rgb(244 197 66 / 0.55);
+}
+
+/* Colours drift through a bright gradient, with a pop and a wobble every few seconds. */
+.vs-mark {
+  padding: 0 4px;
+  color: transparent;
+  background: linear-gradient(
+      100deg,
+      var(--reward-a),
+      #ff6a88,
+      #ffd36a,
+      #fff,
+      var(--act-top),
+      var(--reward-b),
+      var(--reward-a)
+    )
+    0 0 / 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter: drop-shadow(0 0 10px var(--reward-glow));
+  font: italic 900 34px/1 var(--display);
+  letter-spacing: -0.02em;
+  animation:
+    vs-colours 3s ease-in-out infinite alternate,
+    vs-pop 2.6s ease-in-out 0.4s infinite;
+}
+
+@keyframes vs-colours {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@keyframes vs-pop {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  10% {
+    transform: scale(1.25) rotate(-8deg);
+  }
+  18% {
+    transform: scale(1.2) rotate(7deg);
+  }
+  26% {
+    transform: scale(1.14) rotate(-4deg);
+  }
+  34% {
+    transform: scale(1.06) rotate(2deg);
+  }
+}
+
+.beat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.beat-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Shiny gold, a shine drifting across it and a small wobble, like the Create button. */
+.beat-score {
+  color: transparent;
+  background: linear-gradient(100deg, #f2b31f 30%, #fff6d0 50%, #f2b31f 70%) 100% 0 / 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter: drop-shadow(0 2px 10px rgb(242 179 31 / 0.45));
+  font: 800 38px/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  transform-origin: 30% 60%;
+  animation:
+    text-shine 3.6s ease-in-out 1s infinite,
+    score-wobble 2.8s ease-in-out 0.8s infinite;
+}
+
+@keyframes score-wobble {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: scale(1.08);
+  }
+  14% {
+    transform: scale(1.08) rotate(-4deg);
+  }
+  20% {
+    transform: scale(1.08) rotate(3deg);
+  }
+  26% {
+    transform: scale(1.05) rotate(-2deg);
+  }
+  32% {
+    transform: scale(1.03) rotate(1deg);
+  }
+}
+
+/*
+ * Phones: everything in one centred column, the mat taking whatever height is
+ * left. Reddit already frames the post, so the card drops its own panel.
+ */
+@media (max-width: 480px) {
+  /* Doubled class: .card, later in the file, would otherwise put the panel back. */
+  .card.challenge-card {
+    flex: 1;
+    margin: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .challenge-card .demo-wrap {
+    width: auto;
+    height: 100%;
+    justify-self: center;
+  }
+  .challenge-info,
+  .challenge-heading {
+    align-items: center;
+    text-align: center;
+  }
+  .challenge-info {
+    gap: 10px;
+    padding: 0;
+  }
+  .creator-avatar {
+    width: 52px;
+    height: 52px;
+    font-size: 23px;
+  }
+  .creator-name {
+    font-size: 22px;
+  }
+  .challenge-heading {
+    gap: 6px;
+  }
+  /* One line: the full title is in the post title just above. */
+  .game-title {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .duelist {
+    gap: 4px;
+  }
+  .leader-face .trophy {
+    width: 22px;
+    height: 22px;
+  }
+  .duelist .creator-avatar {
+    width: 44px;
+    height: 44px;
+    font-size: 19px;
+  }
+  .duelist figcaption {
+    font-size: 11px;
+  }
+  .vs-mark {
+    font-size: 24px;
+  }
+  .beat-score {
+    font-size: 28px;
+  }
 }
 
 /* A row of the day's five cut shapes */

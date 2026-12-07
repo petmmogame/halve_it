@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { navigateTo } from '@devvit/web/client';
-import type { ChallengeRequest, ChallengeResponse } from '../../shared/api';
+import { type ChallengeRequest, type ChallengeResponse, MAX_TITLE_LENGTH, cleanTitle } from '../../shared/api';
 import {
   type Drawing,
   type DrawingProblem,
@@ -29,6 +29,65 @@ const PROBLEMS: Record<DrawingProblem, string> = {
 
 const EMPTY: Drawing = drawingFromLoops([]);
 
+type TitleSheetProps = {
+  title: string;
+  posting: boolean;
+  error: string | null;
+  onChange: (title: string) => void;
+  onPost: (title: string) => void;
+  onClose: () => void;
+};
+
+/** Asks for the game's title, which leads the game card and the post title, then posts. */
+const TitleSheet = ({ title, posting, error, onChange, onPost, onClose }: TitleSheetProps) => {
+  const clean = cleanTitle(title);
+  const close = () => {
+    if (!posting) onClose();
+  };
+  return (
+    <div className="sheet-backdrop" onClick={close}>
+      <form
+        className="sheet"
+        role="dialog"
+        aria-labelledby="title-heading"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (clean) onPost(clean);
+        }}
+      >
+        <header className="sheet-head">
+          <h2 id="title-heading">Name Your Game</h2>
+          <button type="button" className="sheet-close" aria-label="Close" onClick={close}>
+            ×
+          </button>
+        </header>
+        <p className="caption sheet-note">It leads your game card and the post&rsquo;s title.</p>
+        <label className="title-field">
+          <input
+            value={title}
+            maxLength={MAX_TITLE_LENGTH}
+            placeholder="e.g. Spiky Things"
+            aria-label="Game title"
+            autoFocus
+            disabled={posting}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <span className="title-count" aria-hidden="true">
+            {title.length}/{MAX_TITLE_LENGTH}
+          </span>
+        </label>
+        <button type="submit" className="cta" disabled={!clean || posting}>
+          {posting ? 'Posting…' : 'Post game'}
+        </button>
+        <p className={`sheet-status${error ? ' bad' : ''}`} aria-live="polite">
+          {error ?? ' '}
+        </p>
+      </form>
+    </div>
+  );
+};
+
 /**
  * Drawing a challenge: five shapes, one at a time. Each loop the player drags
  * adds to the shape (overlaps merge, crossings keep the outer outline), and the
@@ -40,6 +99,9 @@ export const Create = () => {
   const [index, setIndex] = useState(0);
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
+  /** The title sheet is open: the last step before posting. */
+  const [naming, setNaming] = useState(false);
+  const [title, setTitle] = useState('');
   const mine = loops[index] ?? [];
   const drawing = drawings[index] ?? EMPTY;
   const last = index === SHAPES_PER_CHALLENGE - 1;
@@ -59,11 +121,11 @@ export const Create = () => {
     if (made.shape) sound.snip();
   };
 
-  const post = async () => {
+  const post = async (gameTitle: string) => {
     setPosting(true);
     setPostError(null);
     try {
-      const body: ChallengeRequest = { shapes: loops };
+      const body: ChallengeRequest = { shapes: loops, title: gameTitle };
       const { url } = await getJson<ChallengeResponse>('/api/challenge', body);
       journey.interaction('challenge_posted');
       navigateTo(url);
@@ -75,7 +137,7 @@ export const Create = () => {
 
   const next = () => {
     if (last) {
-      void post();
+      setNaming(true);
       return;
     }
     setIndex(index + 1);
@@ -126,10 +188,20 @@ export const Create = () => {
             Undo
           </button>
           <button className="cta" disabled={!ready || posting} onClick={next}>
-            {posting ? 'Posting…' : last ? 'Post game' : 'Next shape'}
+            {last ? 'Post game' : 'Next shape'}
           </button>
         </div>
       </div>
+      {naming && (
+        <TitleSheet
+          title={title}
+          posting={posting}
+          error={postError}
+          onChange={setTitle}
+          onPost={(gameTitle) => void post(gameTitle)}
+          onClose={() => setNaming(false)}
+        />
+      )}
     </main>
   );
 };

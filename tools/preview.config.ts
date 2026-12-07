@@ -3,7 +3,8 @@
  * without a Reddit playtest. Run: npx vite --config tools/preview.config.ts
  * Pick a scenario with ?state=fresh | partway (two shapes cut) | podium (four
  * good cuts made, so a decent last cut reaches the top three) | played | huge
- * (a million-player day) | challenge (a player's challenge post). Your cuts
+ * (a million-player day) | challenge (a player's challenge post) | duel (one
+ * that someone has finished, so it shows a score to beat). Your cuts
  * are scored for real and ranked against a made-up field whose top three a
  * good round can beat. Posting a challenge from the drawing screen (create.html)
  * opens the challenge scenario.
@@ -55,7 +56,10 @@ const DRAWN: Shape[] = [3, 4, 5, 6, 7].map((bumps, k) => {
   return shape;
 });
 
-const shapesFor = (state: string): Shape[] => (state === 'challenge' ? DRAWN : SHAPES);
+/** A player's game: `challenge` before anyone has finished it, `duel` after, with a score to beat. */
+const isChallenge = (state: string): boolean => state === 'challenge' || state === 'duel';
+
+const shapesFor = (state: string): Shape[] => (isChallenge(state) ? DRAWN : SHAPES);
 
 /** Scores cuts the way the server does. */
 const scoreCuts = (cuts: Cut[], shapes: Shape[] = SHAPES): DayResult => {
@@ -98,6 +102,17 @@ const readBody = (req: NodeJS.ReadableStream): Promise<string> =>
     req.on('end', () => done(raw));
   });
 
+/** A stand-in for a Reddit avatar: a full-body portrait on a transparent background, as Reddit's are. */
+const PREVIEW_AVATAR = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 480">' +
+    '<ellipse cx="150" cy="350" rx="95" ry="120" fill="#ff8a5c"/>' +
+    '<circle cx="150" cy="120" r="80" fill="#ffd9b8"/>' +
+    '<circle cx="122" cy="115" r="10" fill="#222"/><circle cx="178" cy="115" r="10" fill="#222"/>' +
+    '<path d="M120 150 q30 22 60 0" stroke="#222" stroke-width="7" fill="none" stroke-linecap="round"/>' +
+    '<path d="M70 95 q80 -90 160 0 q-80 -40 -160 0z" fill="#3b2a66"/>' +
+    '</svg>'
+)}`;
+
 /** A player partway through collecting badges, wearing their streak. */
 const PREVIEW_BADGES: BadgesResponse = {
   earned: [
@@ -130,11 +145,13 @@ const mockApi = (): Plugin => ({
         joined: false,
         flairs: PREVIEW_BADGES,
         newFlair: true,
+        // The huge day's player has already posted today's game, to show the one-a-day pop-up.
+        canCreate: state !== 'huge',
         // The huge day has nothing left to play, and the challenge leads to another one.
         next:
           state === 'huge'
             ? null
-            : state === 'challenge'
+            : isChallenge(state)
               ? { kind: 'challenge', url: 'http://localhost:5199/game.html?state=challenge' }
               : { kind: 'daily', number: puzzleNumber(DATE) - 1, url: 'http://localhost:5199/game.html?state=fresh' },
         // The huge day keeps fixed numbers, to check how very large ones fit.
@@ -149,14 +166,22 @@ const mockApi = (): Plugin => ({
           number: puzzleNumber(DATE),
           shapes,
           labels: shapes.map(shapeLabel),
-          live: state !== 'challenge',
+          live: !isChallenge(state),
           username: 'PetMMO',
           result,
           progress: sampleCuts().slice(0, state === 'partway' ? 2 : state === 'podium' ? 4 : 0),
           streak: played ? 4 : 3,
           players: 128,
           results: result ? resultsFor(result) : null,
-          challenge: state === 'challenge' ? { creator: 'shapewizard' } : null,
+          challenge: isChallenge(state)
+            ? {
+                creator: 'shapewizard',
+                title: 'Spiky Things',
+                avatar: PREVIEW_AVATAR,
+                leader: state === 'duel' ? { name: 'quietgeometry', total: 8.6, avatar: null } : null,
+                viewer: { name: 'PetMMO', avatar: PREVIEW_AVATAR },
+              }
+            : null,
         };
         return send(init);
       }
@@ -199,7 +224,7 @@ const mockApi = (): Plugin => ({
     });
   },
   transformIndexHtml(_html, ctx) {
-    const challenge = new URL(ctx.originalUrl ?? '/', 'http://x').searchParams.get('state') === 'challenge';
+    const challenge = isChallenge(new URL(ctx.originalUrl ?? '/', 'http://x').searchParams.get('state') ?? '');
     const first = challenge ? DRAWN[0] : SHAPES[0];
     // Stand-in for the context Reddit injects into the web view.
     return [
@@ -213,7 +238,7 @@ const mockApi = (): Plugin => ({
             postData: {
               date: DATE,
               firstShape: JSON.stringify(roundedShape(first!)),
-              ...(challenge ? { kind: 'challenge', creator: 'shapewizard' } : {}),
+              ...(challenge ? { kind: 'challenge', creator: 'shapewizard', title: 'Spiky Things', avatar: PREVIEW_AVATAR } : {}),
             },
           },
           webViewMode: 'inline',

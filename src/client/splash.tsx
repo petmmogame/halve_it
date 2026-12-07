@@ -4,12 +4,13 @@ import { type MouseEvent, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
 import { type InitResponse, SHAPES_PER_DAY, prettyDate, puzzleNumber } from '../shared/api';
+import { ChallengeSplash } from './components/ChallengeSplash';
 import { DemoBoard } from './components/DemoBoard';
 import { Logo } from './components/Logo';
 import { Results } from './components/Results';
 import { getJson } from './lib/api';
 import { readPostPreview } from './lib/postPreview';
-import { reportChallenge, reportProblem } from './lib/report';
+import { reportProblem } from './lib/report';
 import { listenForButtonTaps } from './lib/sound';
 import { readView, saveView } from './lib/viewCache';
 
@@ -67,27 +68,42 @@ const Splash = () => {
   const creator = init?.challenge?.creator ?? preview?.creator ?? null;
   // A round left part-way resumes where it stopped.
   const cutSoFar = init?.progress.length ?? 0;
+  // A player's game someone has already finished is a challenge to accept.
   const startLabel =
     cutSoFar === 0
-      ? 'Start cutting'
+      ? init?.challenge?.leader
+        ? 'Accept challenge'
+        : 'Start cutting'
       : cutSoFar < SHAPES_PER_DAY
         ? `Continue · shape ${cutSoFar + 1} of ${SHAPES_PER_DAY}`
         : 'See my results';
+
+  if (creator) {
+    return (
+      <ChallengeSplash
+        // Before the server answers, the post's own data draws the creator's card.
+        challenge={
+          init?.challenge ?? {
+            creator,
+            title: preview?.title ?? null,
+            avatar: preview?.avatar ?? null,
+            leader: null,
+            viewer: null,
+          }
+        }
+        shape={first}
+        startLabel={startLabel}
+        onStart={open}
+      />
+    );
+  }
 
   return (
     <main className="screen splash">
       <header className="masthead">
         <Logo />
         <p className="tagline">
-          {creator ? (
-            <>
-              Can you halve <mark>u/{creator}&rsquo;s shapes?</mark>
-            </>
-          ) : (
-            <>
-              Can you cut this <mark>perfectly in half?</mark>
-            </>
-          )}
+          Can you cut this <mark>perfectly in half?</mark>
         </p>
       </header>
 
@@ -96,14 +112,14 @@ const Splash = () => {
       <footer className="actions">
         <ul className="chips" aria-label="Today">
           <li className="chip-meta">
-            {creator ? <>Challenge by u/{creator}</> : <>#{number} · {prettyDate(date)}</>}
+            #{number} · {prettyDate(date)}
           </li>
           {init && init.players > 0 && (
             <li className="chip-meta">
-              {init.players.toLocaleString()} played{creator ? '' : ' today'}
+              {init.players.toLocaleString()} played today
             </li>
           )}
-          {!creator && init && init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
+          {init && init.streak > 1 && <li className="chip-meta">🔥 {init.streak}-day streak</li>}
         </ul>
         <button className="cta glow-sweep" onClick={open}>
           {startLabel}
@@ -111,15 +127,9 @@ const Splash = () => {
             <path d="M5 12h13M13 6l6 6-6 6" />
           </svg>
         </button>
-        {creator ? (
-          <button className="link-btn" onClick={() => void reportChallenge()}>
-            Report this challenge
-          </button>
-        ) : (
-          <button className="link-btn" onClick={() => reportProblem(number)}>
-            Report a problem
-          </button>
-        )}
+        <button className="link-btn" onClick={() => reportProblem(number)}>
+          Report a problem
+        </button>
       </footer>
     </main>
   );
